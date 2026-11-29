@@ -21,6 +21,16 @@ val keystoreProperties = Properties().apply {
     }
 }
 
+// The foss build's own release key, for APKs installed outside Google Play (gitignored).
+val fossKeystorePropertiesFile = file("keystore.foss.properties")
+val fossKeystoreProperties = Properties().apply {
+    if (fossKeystorePropertiesFile.exists()) {
+        fossKeystorePropertiesFile
+            .inputStream()
+            .use { load(it) }
+    }
+}
+
 val localProperties = Properties().apply {
     val localPropertiesFile = rootProject.file("local.properties")
     if (localPropertiesFile.exists()) {
@@ -48,23 +58,6 @@ android {
         resValue("string", "system_contacts_account_type", "dev.benica.corvidcontacts")
     }
 
-    flavorDimensions += "distribution"
-    productFlavors {
-        // Google Play build, with the optional Google Places address lookup.
-        create("play") {
-            dimension = "distribution"
-            val placesApiKey = localProperties.getProperty("GOOGLE_PLACES_API_KEY") ?: ""
-            buildConfigField("String", "GOOGLE_PLACES_API_KEY", "\"$placesApiKey\"")
-            buildConfigField("boolean", "GOOGLE_PLACES_AVAILABLE", "true")
-            manifestPlaceholders["googlePlacesApiKey"] = placesApiKey
-        }
-        // Build with no Google Play services or Google Places, for devices without Google services.
-        create("foss") {
-            dimension = "distribution"
-            buildConfigField("boolean", "GOOGLE_PLACES_AVAILABLE", "false")
-        }
-    }
-
     signingConfigs {
         getByName("debug") {
             storeFile = file("debug.keystore")
@@ -80,6 +73,39 @@ android {
                 keyPassword = keystoreProperties.getProperty("keyPassword")
             }
         }
+        if (fossKeystorePropertiesFile.exists()) {
+            create("foss") {
+                storeFile = file(fossKeystoreProperties.getProperty("storeFile"))
+                storePassword = fossKeystoreProperties.getProperty("storePassword")
+                keyAlias = fossKeystoreProperties.getProperty("keyAlias")
+                keyPassword = fossKeystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
+    flavorDimensions += "distribution"
+    productFlavors {
+        // Google Play build, with the optional Google Places address lookup. Release builds are
+        // signed with the Play upload key.
+        create("play") {
+            dimension = "distribution"
+            val placesApiKey = localProperties.getProperty("GOOGLE_PLACES_API_KEY") ?: ""
+            buildConfigField("String", "GOOGLE_PLACES_API_KEY", "\"$placesApiKey\"")
+            buildConfigField("boolean", "GOOGLE_PLACES_AVAILABLE", "true")
+            manifestPlaceholders["googlePlacesApiKey"] = placesApiKey
+            if (keystorePropertiesFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+        // No Google Play services or Google Places, for devices without Google services. Release
+        // builds are signed with their own key, since they're installed outside Play.
+        create("foss") {
+            dimension = "distribution"
+            buildConfigField("boolean", "GOOGLE_PLACES_AVAILABLE", "false")
+            if (fossKeystorePropertiesFile.exists()) {
+                signingConfig = signingConfigs.getByName("foss")
+            }
+        }
     }
 
     buildTypes {
@@ -91,9 +117,6 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
-            if (keystorePropertiesFile.exists()) {
-                signingConfig = signingConfigs.getByName("release")
-            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

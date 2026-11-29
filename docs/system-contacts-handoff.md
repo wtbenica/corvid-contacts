@@ -805,8 +805,10 @@ tasks in Commands (`testDebugUnitTest`, `assembleDebug`, `lintDebug`) still work
 flavors. In Android Studio, pick `playDebug` or `playRelease` as the build variant for normal work.
 Build the Play bundle with `bundlePlayRelease`; plain `bundleRelease` now builds a foss bundle too.
 
-Not done: a signed foss release APK and the GitHub release (it needs its own signing key decision,
-since a build signed with the Play upload key can't update a Play-installed copy anyway); a device
-check of the foss build. Android's `Geocoder` (framework API, used only to bias Photon toward the
+`fossRelease` is signed with its own key, read from `app/keystore.foss.properties` (gitignored, same
+four fields as `keystore.properties`); `playRelease` keeps the Play upload key. Without that file
+`fossRelease` builds unsigned. The foss key can't be reset the way the upload key can, so it needs a
+backup. Not done: generating that key, the signed foss APK and the GitHub release; a device check of
+the foss build. Android's `Geocoder` (framework API, used only to bias Photon toward the
 user's country) has no backend on some de-Googled phones; the code then falls back to an unbiased
 Photon search, which is untested.

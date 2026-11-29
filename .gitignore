@@ -22,6 +22,7 @@ gradle-app.setting
 **/*local.properties
 **/secrets.xml
 keystore.properties
+keystore.foss.properties
 *.jks
 *.keystore
 *.p12
