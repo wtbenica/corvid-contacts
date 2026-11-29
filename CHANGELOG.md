@@ -5,7 +5,7 @@
 All notable changes to Corvid Contacts are listed here, newest first. The short "What's new" text on
 Google Play is a summary of the user-visible items below.
 
-## 1.0.6 (unreleased)
+## 1.0.6
 
 ### Fixed
 
