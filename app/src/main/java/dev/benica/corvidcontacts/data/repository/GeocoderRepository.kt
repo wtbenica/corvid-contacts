@@ -7,6 +7,7 @@ import android.location.Geocoder
 import android.util.Log
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import dev.benica.corvidcontacts.BuildConfig
 import dev.benica.corvidcontacts.data.model.AddressLookupMode
 import dev.benica.corvidcontacts.data.model.StructuredAddress
 import dev.benica.corvidcontacts.data.remote.PhotonService
@@ -37,6 +38,9 @@ class GeocoderRepository(
     private val httpClient by lazy {
         OkHttpClient
             .Builder()
+            .addInterceptor { chain ->
+                chain.proceed(chain.request().newBuilder().header("User-Agent", USER_AGENT).build())
+            }
             .build()
     }
     private val photonService: PhotonService by lazy {
@@ -189,6 +193,9 @@ class GeocoderRepository(
 
     companion object {
         private const val TAG = "GeocoderRepository"
+
+        /** Photon rejects OkHttp's default User-Agent. */
+        private const val USER_AGENT = "CorvidContacts/${BuildConfig.VERSION_NAME}"
 
         /**
          * The official website for the Photon project.

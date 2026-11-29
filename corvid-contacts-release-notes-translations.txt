@@ -1,36 +1,45 @@
 <en-US>
 Sync errors now say when the server's certificate has expired or can't be trusted, or when the server can't be reached.
 Sharing with your phone's contacts now includes contacts without a phone number, such as ones with only an email, at the Full contact and Everything levels.
+Address suggestions from Photon work again.
 </en-US>
 <es-419>
 Los errores de sincronización ahora indican si el certificado del servidor ha caducado o no es de confianza, o si no se puede conectar con el servidor.
 Al compartir con los contactos del teléfono, ahora se incluyen los contactos sin número de teléfono, como los que solo tienen correo, en los niveles Contacto completo y Todo.
+La búsqueda de direcciones con Photon vuelve a funcionar.
 </es-419>
 <es-ES>
 Los errores de sincronización ahora indican si el certificado del servidor ha caducado o no es de confianza, o si no se puede conectar con el servidor.
 Al compartir con los contactos del teléfono, ahora se incluyen los contactos sin número de teléfono, como los que solo tienen correo, en los niveles Contacto completo y Todo.
+La búsqueda de direcciones con Photon vuelve a funcionar.
 </es-ES>
 <es-US>
 Los errores de sincronización ahora indican si el certificado del servidor ha caducado o no es de confianza, o si no se puede conectar con el servidor.
 Al compartir con los contactos del teléfono, ahora se incluyen los contactos sin número de teléfono, como los que solo tienen correo, en los niveles Contacto completo y Todo.
+La búsqueda de direcciones con Photon vuelve a funcionar.
 </es-US>
 <fr-FR>
 Les erreurs de synchronisation indiquent maintenant si le certificat du serveur a expiré ou n'est pas approuvé, ou si le serveur est injoignable.
 Le partage avec les contacts du téléphone inclut maintenant les contacts sans numéro de téléphone, par exemple avec seulement un e-mail, aux niveaux Contact complet et Tout.
+La recherche d'adresses avec Photon fonctionne à nouveau.
 </fr-FR>
 <fr-CA>
 Les erreurs de synchronisation indiquent maintenant si le certificat du serveur a expiré ou n'est pas approuvé, ou si le serveur est injoignable.
 Le partage avec les contacts du téléphone inclut maintenant les contacts sans numéro de téléphone, par exemple avec seulement un e-mail, aux niveaux Contact complet et Tout.
+La recherche d'adresses avec Photon fonctionne à nouveau.
 </fr-CA>
 <de-DE>
 Synchronisierungsfehler zeigen jetzt an, wenn das Zertifikat des Servers abgelaufen ist oder ihm nicht vertraut wird oder wenn der Server nicht erreichbar ist.
 Beim Teilen mit den Kontakten des Telefons werden jetzt auch Kontakte ohne Telefonnummer berücksichtigt, etwa mit nur einer E-Mail-Adresse, auf den Stufen Vollständiger Kontakt und Alles.
+Die Adresssuche mit Photon funktioniert wieder.
 </de-DE>
 <nl-NL>
 Synchronisatiefouten geven nu aan wanneer het certificaat van de server is verlopen of niet wordt vertrouwd, of wanneer de server niet bereikbaar is.
 Delen met de contacten van je telefoon omvat nu ook contacten zonder telefoonnummer, bijvoorbeeld met alleen een e-mailadres, op de niveaus Volledig contact en Alles.
+Adressen zoeken met Photon werkt weer.
 </nl-NL>
 <ko-KR>
 동기화 오류에 서버의 인증서가 만료되었거나 신뢰할 수 없는 경우, 또는 서버에 연결할 수 없는 경우가 이제 표시됩니다.
 휴대전화 연락처와 공유할 때 전화번호가 없는 연락처(예: 이메일만 있는 연락처)도 전체 연락처와 모두 단계에서 포함됩니다.
+Photon 주소 검색이 다시 작동합니다.
 </ko-KR>

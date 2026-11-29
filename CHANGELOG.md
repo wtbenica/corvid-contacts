@@ -13,6 +13,7 @@ Google Play is a summary of the user-visible items below.
   contact and Everything levels.
 - Sync errors now say when the server's certificate has expired or can't be trusted, or when the
   server can't be reached.
+- Fixed address suggestions from Photon, which had stopped appearing.
 
 ## 1.0.5
 
