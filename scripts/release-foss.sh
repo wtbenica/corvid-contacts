@@ -43,7 +43,8 @@ apk=app/build/outputs/apk/foss/release/app-foss-release.apk
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
 tools=$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)
 "$tools/apksigner" verify --print-certs "$apk" | grep -E 'certificate (DN|SHA-256)'
-"$tools/aapt2" dump badging "$apk" | grep -q "versionName='$version'" || die "the APK's versionName isn't $version"
+badging=$("$tools/aapt2" dump badging "$apk")
+grep -q "versionName='$version'" <<<"$badging" || die "the APK's versionName isn't $version"
 gms=$(unzip -p "$apk" 'classes*.dex' | strings | grep -c 'com/google/android/gms' || true)
 [ "$gms" = 0 ] || die "the APK has $gms references to Google Play services"
 
