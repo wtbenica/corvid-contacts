@@ -811,6 +811,8 @@ four fields as `keystore.properties`); `playRelease` keeps the Play upload key. 
 backup. The signed foss APK builds and verifies, and ran on a Google-free AOSP emulator (API 37),
 where Photon suggestions work. Photon (`photon.komoot.io`) had started returning 403 to OkHttp's
 default User-Agent, so Photon lookup was broken in every build, including 1.0.5; the Photon client now
-sends `CorvidContacts/<version>`. Not done: the GitHub release; a check on a real de-Googled phone. Android's `Geocoder` (framework API, used only to bias Photon toward the
+sends `CorvidContacts/<version>`. `scripts/release-foss.sh` builds and checks the foss APK and, with
+`--publish`, creates the `v<version>` tag and the GitHub release (notes come from `CHANGELOG.md`).
+It runs on the developer's machine, not in CI, so the foss signing key never goes to GitHub. Not done: the GitHub release; a check on a real de-Googled phone. Android's `Geocoder` (framework API, used only to bias Photon toward the
 user's country) has no backend on some de-Googled phones; the code then falls back to an unbiased
 Photon search, which is untested.
