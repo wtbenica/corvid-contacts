@@ -4,7 +4,6 @@ package dev.benica.corvidcontacts.ui.contacts.contact_list.components
 
 import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -74,13 +73,15 @@ fun ContactItem(
                     append(contact.getEffectiveDisplayName())
 
                     contact.nickname?.let {
-                        if (it.isNotBlank()) withStyle(
-                            style = SpanStyle(
-                                color = bookColor.text(),
-                                fontSize = MaterialTheme.typography.bodyMedium.fontSize
-                            )
-                        ) {
-                            append(" \"$it\"")
+                        if (it.isNotBlank()) {
+                            withStyle(
+                                style = SpanStyle(
+                                    color = bookColor.text(),
+                                    fontSize = MaterialTheme.typography.bodyMedium.fontSize
+                                )
+                            ) {
+                                append(" \"$it\"")
+                            }
                         }
                     }
                 })
@@ -88,49 +89,51 @@ fun ContactItem(
             Column {
                 if (contact.company.isNullOrBlank().not() || contact.jobTitle.isNullOrBlank()
                         .not()
-                ) Text(
-                    text = buildAnnotatedString {
-                        contact.company?.let { companyName ->
-                            if (companyName.isNotBlank()) {
-                                withStyle(
-                                    style = SpanStyle(
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontSize = MaterialTheme.typography.bodySmall.fontSize
-                                    )
-                                ) {
-                                    append(companyName)
+                ) {
+                    Text(
+                        text = buildAnnotatedString {
+                            contact.company?.let { companyName ->
+                                if (companyName.isNotBlank()) {
+                                    withStyle(
+                                        style = SpanStyle(
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontSize = MaterialTheme.typography.bodySmall.fontSize
+                                        )
+                                    ) {
+                                        append(companyName)
+                                    }
                                 }
                             }
-                        }
 
-                        if (contact.jobTitle.isNullOrBlank()
-                                .not() && contact.company.isNullOrBlank()
-                                .not()
-                        ) {
-                            withStyle(
-                                style = SpanStyle(
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = MaterialTheme.typography.bodySmall.fontSize
-                                )
+                            if (contact.jobTitle.isNullOrBlank()
+                                    .not() && contact.company.isNullOrBlank()
+                                    .not()
                             ) {
-                                append(" • ")
-                            }
-                        }
-
-                        contact.jobTitle?.let { title ->
-                            if (title.isNotBlank()) {
                                 withStyle(
                                     style = SpanStyle(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         fontSize = MaterialTheme.typography.bodySmall.fontSize
                                     )
                                 ) {
-                                    append(title)
+                                    append(" • ")
                                 }
                             }
-                        }
-                    },
-                )
+
+                            contact.jobTitle?.let { title ->
+                                if (title.isNotBlank()) {
+                                    withStyle(
+                                        style = SpanStyle(
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontSize = MaterialTheme.typography.bodySmall.fontSize
+                                        )
+                                    ) {
+                                        append(title)
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
 
                 Text(
                     text = buildAnnotatedString {
@@ -144,7 +147,8 @@ fun ContactItem(
                     }, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
-        }, trailingContent = {
+        },
+        trailingContent = {
             // Same 48dp footprint, but only mounted while selecting - disabling still consumes touch.
             if (isSelectionMode) {
                 Checkbox(
