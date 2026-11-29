@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
+import dev.benica.corvidcontacts.BuildConfig
 import dev.benica.corvidcontacts.R
 import dev.benica.corvidcontacts.data.model.AddressLookupMode
 import dev.benica.corvidcontacts.data.repository.GeocoderRepository
@@ -63,19 +64,21 @@ fun AddressLookupSection(
         )
 
         // Google (More accurate)
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.brand_google_places)) },
-            supportingContent = {
-                Text(stringResource(R.string.common_address_lookup_google_description))
-            },
-            trailingContent = {
-                SettingsLeadingRadioButton(
-                    selected = mode == AddressLookupMode.GOOGLE,
-                    onClick = { onModeSelected(AddressLookupMode.GOOGLE) }
-                )
-            },
-            modifier = Modifier.clickable { onModeSelected(AddressLookupMode.GOOGLE) },
-        )
+        if (BuildConfig.GOOGLE_PLACES_AVAILABLE) {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.brand_google_places)) },
+                supportingContent = {
+                    Text(stringResource(R.string.common_address_lookup_google_description))
+                },
+                trailingContent = {
+                    SettingsLeadingRadioButton(
+                        selected = mode == AddressLookupMode.GOOGLE,
+                        onClick = { onModeSelected(AddressLookupMode.GOOGLE) }
+                    )
+                },
+                modifier = Modifier.clickable { onModeSelected(AddressLookupMode.GOOGLE) },
+            )
+        }
 
         // Off
         ListItem(

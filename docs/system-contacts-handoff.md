@@ -783,3 +783,30 @@ an unreachable server, instead of only "Sync Failed" (`SyncFailure.kt`). The new
 other locales are my translations, for the native-speaker pass. Not checked on a device: whether the
 phone's real certificate error carries `CertificateExpiredException` in its cause chain, which is
 what picks the "expired" wording; otherwise it shows the "isn't trusted" wording.
+
+### 2026-11-29, Gotham: Google-free build (`foss` flavor), branch `foss-flavor`
+
+For a prospective user on /e/OS who wants no Google code. The app now has a `distribution` flavor
+dimension: `play` (the Play build, as before) and `foss`. Everything Google-specific lives in
+`app/src/play`: the Places lookup (`GooglePlacesLookup`, behind the `PlacesLookup` interface in
+`main`), the Places API key meta-data and the location-permission removals in the manifest. The
+`places` dependency is `playImplementation`. `src/foss` has a `createPlacesLookup` that returns null,
+and `BuildConfig.GOOGLE_PLACES_AVAILABLE` hides the Google Places option in Settings. Address lookup
+stays Photon or Off.
+
+The foss runtime classpath has no `play-services-*`, no `firebase-*` and no `transport-backend-cct`,
+and its debug APK has no `com/google/android/gms` classes. What remains is Google-authored open
+source: AndroidX/Jetpack, Material Components, Accompanist, Guava, Dagger, zxing, and annotation
+libraries. The user's reply to the prospective user asked whether these are acceptable. libphonenumber
+comes from `io.michaelrocks`, a port of Google's.
+
+Gradle task names now carry the flavor (`assemblePlayRelease`, `testFossDebugUnitTest`). The unflavored
+tasks in Commands (`testDebugUnitTest`, `assembleDebug`, `lintDebug`) still work and run both
+flavors. In Android Studio, pick `playDebug` or `playRelease` as the build variant for normal work.
+Build the Play bundle with `bundlePlayRelease`; plain `bundleRelease` now builds a foss bundle too.
+
+Not done: a signed foss release APK and the GitHub release (it needs its own signing key decision,
+since a build signed with the Play upload key can't update a Play-installed copy anyway); a device
+check of the foss build. Android's `Geocoder` (framework API, used only to bias Photon toward the
+user's country) has no backend on some de-Googled phones; the code then falls back to an unbiased
+Photon search, which is untested.

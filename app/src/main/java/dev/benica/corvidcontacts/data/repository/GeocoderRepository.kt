@@ -5,12 +5,6 @@ package dev.benica.corvidcontacts.data.repository
 import android.content.Context
 import android.location.Geocoder
 import android.util.Log
-import com.google.android.libraries.places.api.Places
-import com.google.android.libraries.places.api.model.AutocompleteSessionToken
-import com.google.android.libraries.places.api.model.Place
-import com.google.android.libraries.places.api.net.FetchPlaceRequest
-import com.google.android.libraries.places.api.net.FindAutocompletePredictionsRequest
-import com.google.android.libraries.places.api.net.PlacesClient
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import dev.benica.corvidcontacts.data.model.AddressLookupMode
@@ -18,7 +12,6 @@ import dev.benica.corvidcontacts.data.model.StructuredAddress
 import dev.benica.corvidcontacts.data.remote.PhotonService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -28,11 +21,13 @@ import retrofit2.converter.moshi.MoshiConverterFactory
 import java.util.Locale
 
 /**
- * Repository for address lookups using Google Places SDK or Photon (OpenStreetMap).
+ * Repository for address lookups using Photon (OpenStreetMap) or, in the Play build, Google
+ * Places through [placesLookup].
  */
 class GeocoderRepository(
     private val context: Context,
     private val settingsRepository: SettingsRepository,
+    private val placesLookup: PlacesLookup? = null,
 ) {
     private val moshi = Moshi
         .Builder()
@@ -53,8 +48,6 @@ class GeocoderRepository(
             .build()
             .create(PhotonService::class.java)
     }
-
-    private val placesClient: PlacesClient by lazy { Places.createClient(context) }
 
     /** Whether address lookup is on, so screens only offer it when it can work. */
     val lookupEnabled: Flow<Boolean> = settingsRepository.addressLookupMode.map { it != AddressLookupMode.OFF }
@@ -104,44 +97,9 @@ class GeocoderRepository(
         if (mode == AddressLookupMode.OFF) return emptyList()
 
         return if (mode == AddressLookupMode.GOOGLE) {
-            getGoogleSuggestions(query)
+            placesLookup?.suggestions(query).orEmpty()
         } else {
             getPhotonSuggestions(query)
-        }
-    }
-
-    /** Fetches autocomplete predictions from the Google Places SDK for [query]. */
-    private suspend fun getGoogleSuggestions(query: String): List<AddressSuggestion> {
-        val token = AutocompleteSessionToken.newInstance()
-        val request = FindAutocompletePredictionsRequest
-            .builder()
-            .setSessionToken(token)
-            .setQuery(query)
-            .build()
-
-        return try {
-            val response = placesClient
-                .findAutocompletePredictions(request)
-                .await()
-            response.autocompletePredictions.map { prediction ->
-                AddressSuggestion(
-                    id = prediction.placeId,
-                    displayTitle = prediction
-                        .getPrimaryText(null)
-                        .toString(),
-                    displaySubtitle = prediction
-                        .getSecondaryText(null)
-                        .toString(),
-                    source = SuggestionSource.GOOGLE
-                )
-            }
-        } catch (e: Exception) {
-            Log.e(
-                TAG,
-                "Google Autocomplete failed",
-                e
-            )
-            emptyList()
         }
     }
 
@@ -207,70 +165,15 @@ class GeocoderRepository(
      * Resolves an autocomplete [suggestion] into a full [StructuredAddress].
      *
      * For Photon suggestions, the address was already fully resolved at search time, so this
-     * just returns [AddressSuggestion.fullAddress] directly. For Google suggestions, this issues
-     * a follow-up Places "fetch place" request to retrieve and parse address components.
+     * just returns [AddressSuggestion.fullAddress] directly. For Google suggestions, this asks
+     * the [PlacesLookup] to fetch and parse the place's address components.
      */
-    suspend fun resolveSuggestion(suggestion: AddressSuggestion): StructuredAddress? {
-        if (suggestion.source == SuggestionSource.PHOTON) return suggestion.fullAddress
-
-        val fields = listOf(
-            Place.Field.ADDRESS_COMPONENTS,
-            Place.Field.DISPLAY_NAME
-        )
-        val request = FetchPlaceRequest.newInstance(
-            suggestion.id,
-            fields
-        )
-
-        return try {
-            val response = placesClient
-                .fetchPlace(request)
-                .await()
-            val place = response.place
-            val components = place.addressComponents?.asList() ?: return null
-
-            var streetNumber = ""
-            var route = ""
-            var city = ""
-            var state = ""
-            var zip = ""
-            var country = ""
-
-            for (component in components) {
-                when {
-                    component.types.contains("street_number") -> streetNumber = component.name
-                    component.types.contains("route") -> route = component.name
-                    component.types.contains("locality") -> city = component.name
-                    component.types.contains("administrative_area_level_1") -> state =
-                        component.shortName ?: component.name
-
-                    component.types.contains("postal_code") -> zip = component.name
-                    component.types.contains("country") -> country = component.name
-                }
-            }
-
-            StructuredAddress(
-                type = "HOME",
-                street = listOfNotNull(
-                    streetNumber,
-                    route
-                )
-                    .joinToString(" ")
-                    .trim(),
-                city = city.ifBlank { null },
-                state = state.ifBlank { null },
-                postalCode = zip.ifBlank { null },
-                country = country.ifBlank { null }
-            )
-        } catch (e: Exception) {
-            Log.e(
-                TAG,
-                "Place resolution failed",
-                e
-            )
-            null
+    suspend fun resolveSuggestion(suggestion: AddressSuggestion): StructuredAddress? =
+        if (suggestion.source == SuggestionSource.PHOTON) {
+            suggestion.fullAddress
+        } else {
+            placesLookup?.resolve(suggestion)
         }
-    }
 
     /** Returns the device's language if Photon supports it, else falls back to `"en"`. */
     private fun getSystemLang(): String {

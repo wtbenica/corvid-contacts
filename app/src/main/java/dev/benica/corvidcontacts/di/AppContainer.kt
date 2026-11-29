@@ -12,6 +12,7 @@ import dev.benica.corvidcontacts.data.repository.GeocoderRepository
 import dev.benica.corvidcontacts.data.repository.PhotoManager
 import dev.benica.corvidcontacts.data.repository.SettingsRepository
 import dev.benica.corvidcontacts.data.repository.VCardMapper
+import dev.benica.corvidcontacts.data.repository.createPlacesLookup
 import dev.benica.corvidcontacts.data.system.SystemContactVisibility
 import dev.benica.corvidcontacts.data.system.SystemContactsEditor
 import dev.benica.corvidcontacts.data.system.SystemContactsMirror
@@ -26,7 +27,8 @@ class AppContainer(context: Context) {
     val settingsRepository = SettingsRepository(context)
     val geocoderRepository = GeocoderRepository(
         context,
-        settingsRepository
+        settingsRepository,
+        createPlacesLookup(context)
     )
     private val database = AppDatabase.getDatabase(context)
     val photoManager = PhotoManager(context)

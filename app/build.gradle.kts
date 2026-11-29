@@ -43,17 +43,26 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        val placesApiKey = localProperties.getProperty("GOOGLE_PLACES_API_KEY") ?: ""
-        buildConfigField(
-            "String",
-            "GOOGLE_PLACES_API_KEY",
-            "\"$placesApiKey\""
-        )
-        manifestPlaceholders["googlePlacesApiKey"] = placesApiKey
-
         // Account type that owns the mirrored system contacts. Must be unique per installed
         // build, so the debug build overrides it.
         resValue("string", "system_contacts_account_type", "dev.benica.corvidcontacts")
+    }
+
+    flavorDimensions += "distribution"
+    productFlavors {
+        // Google Play build, with the optional Google Places address lookup.
+        create("play") {
+            dimension = "distribution"
+            val placesApiKey = localProperties.getProperty("GOOGLE_PLACES_API_KEY") ?: ""
+            buildConfigField("String", "GOOGLE_PLACES_API_KEY", "\"$placesApiKey\"")
+            buildConfigField("boolean", "GOOGLE_PLACES_AVAILABLE", "true")
+            manifestPlaceholders["googlePlacesApiKey"] = placesApiKey
+        }
+        // Build with no Google Play services or Google Places, for devices without Google services.
+        create("foss") {
+            dimension = "distribution"
+            buildConfigField("boolean", "GOOGLE_PLACES_AVAILABLE", "false")
+        }
     }
 
     signingConfigs {
@@ -183,7 +192,7 @@ dependencies {
     implementation(libs.glance.appwidget)
     implementation(libs.glance.material3)
     implementation(libs.libphonenumber.android)
-    implementation(libs.places)
+    "playImplementation"(libs.places)
     implementation(libs.converter.moshi)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.core)
