@@ -206,6 +206,8 @@ fun StatelessContactListScreen(
                         }
 
                         ContactsEvent.ContactsMessage.ContactSaved -> resources.getString(R.string.snackbar_contact_saved)
+                        ContactsEvent.ContactsMessage.ContactSavedOffline -> resources.getString(R.string.snackbar_contact_saved_offline)
+                        ContactsEvent.ContactsMessage.ContactSaveConflict -> resources.getString(R.string.snackbar_contact_save_conflict)
                         ContactsEvent.ContactsMessage.ContactsMerged -> resources.getString(R.string.snackbar_contact_merged)
                     }
                     snackbarHostState.showSnackbar(message)

@@ -69,7 +69,8 @@ class ContactsRepositoryVCardRoundTripTest {
             authRepository = AuthRepository(context),
             settingsRepository = SettingsRepository(context),
             photoManager = photoManager,
-            vCardMapper = vCardMapper
+            vCardMapper = vCardMapper,
+            contactConflictDao = database.contactConflictDao()
         )
     }
 

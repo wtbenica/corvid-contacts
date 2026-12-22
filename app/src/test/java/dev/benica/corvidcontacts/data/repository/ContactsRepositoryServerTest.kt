@@ -3,6 +3,7 @@
 package dev.benica.corvidcontacts.data.repository
 
 import dev.benica.corvidcontacts.data.model.NextcloudCredentials
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -33,6 +34,11 @@ class ContactsRepositoryServerTest : RepositoryTestBase() {
     private var mkcolStatuses = ArrayDeque(listOf(201))
     private var serverBooks = mutableListOf(AddressBookFixture(bookHref, "Contacts"))
 
+    // Used by the offline-save/conflict tests below.
+    private var getStatus = 200
+    private var getBody = ""
+    private var reportXml = emptyMultistatusResponse()
+
     @Before
     fun startServer() {
         server = MockWebServer()
@@ -42,8 +48,10 @@ class ContactsRepositoryServerTest : RepositoryTestBase() {
                 val body = request.body.clone().readUtf8()
                 return when (request.method) {
                     "PUT" -> MockResponse().setResponseCode(putStatus)
+                    "GET" -> MockResponse().setResponseCode(getStatus).setBody(getBody)
                     "DELETE" -> MockResponse().setResponseCode(deleteStatus)
                     "PROPPATCH" -> MockResponse().setResponseCode(proppatchStatus)
+                    "REPORT" -> MockResponse().setResponseCode(207).setBody(reportXml)
                     "MKCOL" -> {
                         val status = mkcolStatuses.removeFirstOrNull() ?: 201
                         if (status == 201) {
@@ -316,5 +324,130 @@ class ContactsRepositoryServerTest : RepositoryTestBase() {
         seedBooks(book(localHref))
 
         assertTrue(repository.uploadLocalAddressBook(booksInRoom().single(), "Uploaded").isFailure)
+    }
+
+    // --- Offline edits and conflicts ----------------------------------------------------------
+
+    @Test
+    fun `an edit made while the server can't be reached is kept locally and queued`() {
+        seedBooks(book(bookHref))
+        seedContacts(contact("c1", bookHref, "Ada Lovelace").copy(contactHref = "${bookHref}c1.vcf", etag = "etag-1"))
+        server.shutdown()
+
+        val result = runBlocking { repository.saveContact(contactInRoom("c1")!!.copy(displayName = "Ada L.")) }
+
+        assertTrue(result.isSuccess)
+        assertEquals(SaveOutcome.QueuedOffline, result.getOrNull())
+        val saved = contactInRoom("c1")
+        assertEquals("Ada L.", saved?.displayName)
+        assertTrue(saved?.pendingSync == true)
+    }
+
+    @Test
+    fun `saving a contact the server has since moved on from is kept locally as a conflict, not overwritten`() {
+        seedBooks(book(bookHref))
+        seedContacts(contact("c1", bookHref, "Ada Lovelace").copy(contactHref = "${bookHref}c1.vcf", etag = "etag-1"))
+        putStatus = 412
+        getBody = """
+            BEGIN:VCARD
+            VERSION:4.0
+            UID:c1
+            FN:Someone Else's Edit
+            END:VCARD
+        """.trimIndent()
+
+        val result =
+            runBlocking { repository.saveContact(contactInRoom("c1")!!.copy(displayName = "My Edit")) }
+
+        assertTrue(result.isSuccess)
+        assertEquals(SaveOutcome.Conflict, result.getOrNull())
+        val saved = contactInRoom("c1")
+        assertEquals("My Edit", saved?.displayName)
+        assertTrue(saved?.pendingSync == true)
+
+        val conflict = runBlocking { repository.conflicts.first() }.single()
+        assertEquals("c1", conflict.local.id)
+        assertEquals("Someone Else's Edit", conflict.serverSnapshot?.displayName)
+    }
+
+    @Test
+    fun `keeping my version of a conflicted contact overwrites the server unconditionally`() {
+        seedBooks(book(bookHref))
+        seedContacts(contact("c1", bookHref, "Ada Lovelace").copy(contactHref = "${bookHref}c1.vcf", etag = "etag-1"))
+        putStatus = 412
+        getBody = "BEGIN:VCARD\nVERSION:4.0\nUID:c1\nFN:Someone Else's Edit\nEND:VCARD"
+        runBlocking { repository.saveContact(contactInRoom("c1")!!.copy(displayName = "My Edit")) }
+        putStatus = 204
+
+        val result = runBlocking { repository.resolveConflictKeepMine("c1") }
+
+        assertTrue(result.isSuccess)
+        assertEquals("My Edit", contactInRoom("c1")?.displayName)
+        assertFalse(contactInRoom("c1")?.pendingSync == true)
+        assertTrue(runBlocking { repository.conflicts.first() }.isEmpty())
+        assertNull(requestsOf("PUT").last().headers["If-Match"])
+    }
+
+    @Test
+    fun `keeping the server's version of a conflicted contact discards my edit`() {
+        seedBooks(book(bookHref))
+        seedContacts(contact("c1", bookHref, "Ada Lovelace").copy(contactHref = "${bookHref}c1.vcf", etag = "etag-1"))
+        putStatus = 412
+        getBody = "BEGIN:VCARD\nVERSION:4.0\nUID:c1\nFN:Someone Else's Edit\nEND:VCARD"
+        runBlocking { repository.saveContact(contactInRoom("c1")!!.copy(displayName = "My Edit")) }
+
+        val result = runBlocking { repository.resolveConflictKeepServer("c1") }
+
+        assertTrue(result.isSuccess)
+        assertEquals("Someone Else's Edit", contactInRoom("c1")?.displayName)
+        assertFalse(contactInRoom("c1")?.pendingSync == true)
+        assertTrue(runBlocking { repository.conflicts.first() }.isEmpty())
+    }
+
+    @Test
+    fun `a sync pushes a queued offline edit up and clears the pending flag`() {
+        seedBooks(book(bookHref))
+        seedContacts(
+            contact("c1", bookHref, "Ada L.").copy(
+                contactHref = "${bookHref}c1.vcf",
+                etag = "etag-1",
+                pendingSync = true,
+            )
+        )
+        putStatus = 204
+
+        val result = runBlocking { repository.syncContacts() }
+
+        assertTrue(result.isSuccess)
+        val put = requestsOf("PUT").single()
+        assertEquals("etag-1", put.headers["If-Match"])
+        assertFalse(contactInRoom("c1")?.pendingSync == true)
+    }
+
+    @Test
+    fun `a sync that finds the queued edit now conflicts keeps it pending instead of overwriting it with the pull`() {
+        seedBooks(book(bookHref))
+        seedContacts(
+            contact("c1", bookHref, "My Edit").copy(
+                contactHref = "${bookHref}c1.vcf",
+                etag = "etag-1",
+                pendingSync = true,
+            )
+        )
+        putStatus = 412
+        getBody = "BEGIN:VCARD\nVERSION:4.0\nUID:c1\nFN:Server's Edit\nEND:VCARD"
+        reportXml = contactsReportResponse(
+            href = "${bookHref}c1.vcf",
+            etag = "\"etag-2\"",
+            vcard = "BEGIN:VCARD\nVERSION:4.0\nUID:c1\nFN:Server's Edit\nEND:VCARD",
+        )
+
+        val result = runBlocking { repository.syncContacts() }
+
+        assertTrue(result.isSuccess)
+        val saved = contactInRoom("c1")
+        assertEquals("My Edit", saved?.displayName)
+        assertTrue(saved?.pendingSync == true)
+        assertEquals(1, runBlocking { repository.conflicts.first() }.size)
     }
 }

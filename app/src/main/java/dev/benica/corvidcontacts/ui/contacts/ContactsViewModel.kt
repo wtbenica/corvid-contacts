@@ -13,7 +13,9 @@ import dev.benica.corvidcontacts.data.local.ContactEntity
 import dev.benica.corvidcontacts.data.local.ContactWithAddressBook
 import dev.benica.corvidcontacts.data.repository.AddressBookUploadResult
 import dev.benica.corvidcontacts.data.repository.AuthRepository
+import dev.benica.corvidcontacts.data.repository.ContactConflict
 import dev.benica.corvidcontacts.data.repository.ContactsRepository
+import dev.benica.corvidcontacts.data.repository.SaveOutcome
 import dev.benica.corvidcontacts.data.repository.SettingsRepository
 import dev.benica.corvidcontacts.data.local.HiddenContact
 import dev.benica.corvidcontacts.data.local.ContactId
@@ -623,11 +625,43 @@ class ContactsViewModel(
 
         val result = repository.saveContact(contactToSave)
         return if (result.isSuccess) {
-            _events.emit(ContactsEvent.Message(ContactsEvent.ContactsMessage.ContactSaved))
+            val message = when (result.getOrNull()) {
+                SaveOutcome.QueuedOffline -> ContactsEvent.ContactsMessage.ContactSavedOffline
+                SaveOutcome.Conflict -> ContactsEvent.ContactsMessage.ContactSaveConflict
+                else -> ContactsEvent.ContactsMessage.ContactSaved
+            }
+            _events.emit(ContactsEvent.Message(message))
             true
         } else {
             surfaceError(R.string.edit_error_save_failed)
             false
+        }
+    }
+
+    /** Local edits whose push to the server was rejected because its copy had moved on, for the
+     *  list screen to surface and let the user resolve. */
+    val conflicts: StateFlow<List<ContactConflict>> = repository.conflicts
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            emptyList()
+        )
+
+    /** Keeps [contactId]'s local edit, overwriting the server's copy with it. */
+    fun resolveConflictKeepMine(contactId: ContactId) {
+        viewModelScope.launch {
+            if (repository.resolveConflictKeepMine(contactId).isFailure) {
+                surfaceError(R.string.common_error_unknown)
+            }
+        }
+    }
+
+    /** Discards [contactId]'s local edit in favor of the server's copy. */
+    fun resolveConflictKeepServer(contactId: ContactId) {
+        viewModelScope.launch {
+            if (repository.resolveConflictKeepServer(contactId).isFailure) {
+                surfaceError(R.string.common_error_unknown)
+            }
         }
     }
 

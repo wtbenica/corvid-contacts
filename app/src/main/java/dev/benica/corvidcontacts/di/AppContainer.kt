@@ -40,7 +40,8 @@ class AppContainer(context: Context) {
         authRepository,
         settingsRepository,
         photoManager,
-        vCardMapper
+        vCardMapper,
+        database.contactConflictDao()
     )
 
     private val systemContactMirrorDao = database.systemContactMirrorDao()
@@ -59,7 +60,7 @@ class AppContainer(context: Context) {
                     database.contactDao().getContactById(id)?.contact
 
                 override suspend fun save(contact: ContactEntity): Result<Unit> =
-                    contactsRepository.saveContact(contact)
+                    contactsRepository.saveContact(contact).map { }
             }
         )
     )

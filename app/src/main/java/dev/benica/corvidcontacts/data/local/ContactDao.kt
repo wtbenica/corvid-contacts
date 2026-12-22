@@ -20,12 +20,12 @@ interface ContactDao {
     @androidx.room.Transaction
     @Query(
         """
-        SELECT id, displayName, firstName, lastName, middleName, prefix, suffix, 
-               emails, phones, CASE WHEN photoUrl LIKE 'file:%' THEN photoUrl END AS photoUrl, hasPhoto, etag, 
-               addressBookHref, contactHref, colorInt, isArchived, categories, 
+        SELECT id, displayName, firstName, lastName, middleName, prefix, suffix,
+               emails, phones, CASE WHEN photoUrl LIKE 'file:%' THEN photoUrl END AS photoUrl, hasPhoto, etag,
+               addressBookHref, contactHref, pendingSync, colorInt, isArchived, categories,
                company, jobTitle, birthday, nickname, notes, websites, socialProfiles,
-               relationships, structuredAddresses 
-        FROM contacts 
+               relationships, structuredAddresses
+        FROM contacts
         WHERE addressBookHref IN (SELECT href FROM address_books WHERE isVisible = 1)
           AND isArchived = 0
         ORDER BY CASE WHEN displayName != '' THEN displayName ELSE TRIM(COALESCE(firstName, '') || ' ' || COALESCE(lastName, '')) END COLLATE NOCASE ASC
@@ -42,9 +42,9 @@ interface ContactDao {
     @androidx.room.Transaction
     @Query(
         """
-        SELECT id, displayName, firstName, lastName, middleName, prefix, suffix, 
-               emails, phones, CASE WHEN photoUrl LIKE 'file:%' THEN photoUrl END AS photoUrl, hasPhoto, etag, 
-               addressBookHref, contactHref, colorInt, isArchived, categories, 
+        SELECT id, displayName, firstName, lastName, middleName, prefix, suffix,
+               emails, phones, CASE WHEN photoUrl LIKE 'file:%' THEN photoUrl END AS photoUrl, hasPhoto, etag,
+               addressBookHref, contactHref, pendingSync, colorInt, isArchived, categories,
                company, jobTitle, birthday, nickname, notes, websites, socialProfiles,
                relationships, structuredAddresses
         FROM contacts
@@ -71,6 +71,10 @@ interface ContactDao {
 
     @Query("SELECT * FROM contacts WHERE photoUrl LIKE 'http%'")
     suspend fun getContactsWithPendingRemotePhotos(): List<ContactEntity>
+
+    /** Contacts edited while the server couldn't be reached, still waiting to be pushed up. */
+    @Query("SELECT * FROM contacts WHERE pendingSync = 1")
+    suspend fun getPendingSyncContacts(): List<ContactEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertContacts(contacts: List<ContactEntity>)

@@ -76,6 +76,12 @@ sealed class ContactsEvent {
         /** A single contact was saved (created or updated) successfully. */
         object ContactSaved : ContactsMessage()
 
+        /** The server couldn't be reached, so the edit was saved locally and will sync later. */
+        object ContactSavedOffline : ContactsMessage()
+
+        /** The contact was saved locally, but someone else had changed it on the server first. */
+        object ContactSaveConflict : ContactsMessage()
+
         /** Two contacts were successfully merged into one. */
         object ContactsMerged : ContactsMessage()
     }

@@ -30,6 +30,8 @@ typealias ContactId = String
  * @property etag The synchronization entity tag for cache validation.
  * @property addressBookHref The server-side path to the address book containing this contact.
  * @property contactHref The server-side path to this specific contact resource.
+ * @property pendingSync Set when this contact was saved locally because the server couldn't be
+ * reached, or because pushing it hit a conflict; a sync retries pushing it up.
  * @property colorInt An integer representing the color assigned to the contact.
  * @property isArchived Indicates whether the contact is currently archived.
  * @property categories A list of categories or tags.
@@ -66,6 +68,7 @@ data class ContactEntity(
     val etag: String? = null,
     val addressBookHref: String? = null,
     val contactHref: String? = null,
+    val pendingSync: Boolean = false,
     val colorInt: Int? = null,
     val isArchived: Boolean = false,
 

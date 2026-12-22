@@ -17,8 +17,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SystemContactMirrorEntity::class,
         SystemGroupMirrorEntity::class,
         SystemContactHiddenEntity::class,
+        ContactConflictEntity::class,
     ],
-    version = 26,
+    version = 27,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -26,6 +27,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun contactDao(): ContactDao
     abstract fun addressBookDao(): AddressBookDao
     abstract fun systemContactMirrorDao(): SystemContactMirrorDao
+    abstract fun contactConflictDao(): ContactConflictDao
 
     companion object {
         /** Adds the table that maps contacts to their mirrored system raw contacts. */
@@ -123,6 +125,24 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Adds offline-edit support: a flag marking a contact as saved locally while the server
+         * couldn't be reached (or while pushing it hit a conflict), and the table recording what
+         * the server's side of a conflict looked like.
+         */
+        private val MIGRATION_26_27 = object : Migration(26, 27) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `contacts` ADD COLUMN `pendingSync` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `contact_conflicts` (" +
+                        "`contactId` TEXT NOT NULL, " +
+                        "`serverSnapshotJson` TEXT, " +
+                        "`detectedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`contactId`))"
+                )
+            }
+        }
+
         internal val MIGRATIONS = arrayOf(
             MIGRATION_19_20,
             MIGRATION_20_21,
@@ -130,7 +150,8 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_22_23,
             MIGRATION_23_24,
             MIGRATION_24_25,
-            MIGRATION_25_26
+            MIGRATION_25_26,
+            MIGRATION_26_27
         )
 
         @Volatile

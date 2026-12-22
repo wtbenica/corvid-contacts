@@ -34,7 +34,7 @@ class AppDatabaseMigrationTest {
     @get:Rule
     val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), AppDatabase::class.java)
 
-    private val latest = 26
+    private val latest = 27
     private val oldestRelease = 19
 
     private fun migrate(name: String, from: Int, seed: (SupportSQLiteDatabase) -> Unit = {}): SupportSQLiteDatabase {
@@ -155,5 +155,21 @@ class AppDatabaseMigrationTest {
             listOf(listOf("c1", "0")),
             db.rows("SELECT contactId, noticeDismissed FROM system_contact_hidden")
         )
+    }
+
+    @Test
+    fun `contacts from version 26 start synced, and gain an empty conflicts table`() {
+        val db = migrate("pending-sync", 26) {
+            it.execSQL(
+                "INSERT INTO contacts (id, displayName, phones, emails, hasPhoto, isArchived) " +
+                    "VALUES ('c1', 'Ada', '[]', '[]', 0, 0)"
+            )
+        }
+
+        assertEquals(
+            listOf(listOf("c1", "0")),
+            db.rows("SELECT id, pendingSync FROM contacts")
+        )
+        assertTrue(db.rows("SELECT * FROM contact_conflicts").isEmpty())
     }
 }

@@ -40,7 +40,8 @@ class SyncWorker(
             authRepository = authRepository,
             settingsRepository = settingsRepository,
             photoManager = photoManager,
-            vCardMapper = vCardMapper
+            vCardMapper = vCardMapper,
+            contactConflictDao = database.contactConflictDao()
         )
 
         // No account configured: nothing to sync.

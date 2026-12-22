@@ -22,7 +22,19 @@ interface NextcloudService {
             encoded = true
         ) path: String,
         @Body vcard: okhttp3.RequestBody,
+        /** When set, the server rejects the write with 412 if its current copy's ETag differs - used to
+         *  detect a conflicting edit made elsewhere instead of silently overwriting it. */
+        @Header("If-Match") ifMatch: String? = null,
     ): retrofit2.Response<Unit>
+
+    /** Fetches a single contact's current vCard, e.g. to inspect the server's side of a conflict. */
+    @GET("{path}")
+    suspend fun getContactByPath(
+        @Path(
+            value = "path",
+            encoded = true
+        ) path: String,
+    ): retrofit2.Response<okhttp3.ResponseBody>
 
     @DELETE("{path}")
     suspend fun deleteContactByPath(

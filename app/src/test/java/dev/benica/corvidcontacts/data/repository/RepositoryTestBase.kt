@@ -56,6 +56,7 @@ abstract class RepositoryTestBase {
             addressBookDao = database.addressBookDao(),
             authRepository = authRepository,
             settingsRepository = settingsRepository,
+            contactConflictDao = database.contactConflictDao(),
         )
     }
 

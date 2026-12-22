@@ -9,8 +9,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.toColorInt
 import dev.benica.corvidcontacts.R
+import com.squareup.moshi.Moshi
+import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import dev.benica.corvidcontacts.data.local.AddressBookDao
 import dev.benica.corvidcontacts.data.local.AddressBookEntity
+import dev.benica.corvidcontacts.data.local.ContactConflictDao
+import dev.benica.corvidcontacts.data.local.ContactConflictEntity
 import dev.benica.corvidcontacts.data.local.ContactDao
 import dev.benica.corvidcontacts.data.local.ContactEntity
 import dev.benica.corvidcontacts.data.local.ContactId
@@ -31,6 +35,7 @@ import ezvcard.Ezvcard
 import ezvcard.VCardVersion
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.MediaType.Companion.toMediaType
@@ -38,6 +43,7 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.ResponseBody
 import retrofit2.Response
+import java.io.IOException
 import java.util.UUID
 
 /**
@@ -51,6 +57,35 @@ data class SyncRepairStats(
 ) {
     val total: Int get() = photoCount + phoneCount
 }
+
+/**
+ * Result of [ContactsRepository.saveContact].
+ */
+sealed class SaveOutcome {
+    /** Saved to the server (or to local storage, for a local-only contact). */
+    object Saved : SaveOutcome()
+
+    /** The server couldn't be reached, so the edit was saved locally and will be pushed up on the next sync. */
+    object QueuedOffline : SaveOutcome()
+
+    /** The server's copy had changed since this edit was based on, so it wasn't pushed. Saved locally
+     *  for the user to resolve - see [ContactsRepository.conflicts]. */
+    object Conflict : SaveOutcome()
+}
+
+/**
+ * A locally-edited contact whose push to the server was rejected because the server's copy had
+ * moved on in the meantime.
+ *
+ * @property local This device's edited copy.
+ * @property serverSnapshot The server's current copy, or `null` if the contact was deleted there.
+ * @property detectedAt When the conflict was found, in epoch millis.
+ */
+data class ContactConflict(
+    val local: ContactEntity,
+    val serverSnapshot: ContactEntity?,
+    val detectedAt: Long,
+)
 
 /**
  * Result of [ContactsRepository.importVCardText].
@@ -88,10 +123,30 @@ class ContactsRepository(
     private val settingsRepository: SettingsRepository,
     private val photoManager: PhotoManager = PhotoManager(context),
     private val vCardMapper: VCardMapper = VCardMapper(photoManager),
+    private val contactConflictDao: ContactConflictDao,
 ) {
     private val syncMutex = Mutex()
 
+    private val conflictMoshi = Moshi
+        .Builder()
+        .add(KotlinJsonAdapterFactory())
+        .build()
+    private val contactEntityAdapter = conflictMoshi.adapter(ContactEntity::class.java)
+
     val allContacts: Flow<List<ContactWithAddressBook>> = contactDao.getAllVisibleContacts()
+
+    /** Local edits whose push to the server was rejected because its copy had moved on - see [ContactConflict]. */
+    val conflicts: Flow<List<ContactConflict>> =
+        contactConflictDao.getAll().map { rows ->
+            rows.mapNotNull { row ->
+                val local = contactDao.getContactById(row.contactId)?.contact ?: return@mapNotNull null
+                ContactConflict(
+                    local = local,
+                    serverSnapshot = row.serverSnapshotJson?.let { contactEntityAdapter.fromJson(it) },
+                    detectedAt = row.detectedAt,
+                )
+            }
+        }
 
     val archivedContacts: Flow<List<ContactWithAddressBook>> = contactDao.getArchivedContacts()
 
@@ -195,6 +250,10 @@ class ContactsRepository(
                 credentials,
                 authRepository
             )
+            val conflictedIds = pushPendingContacts(
+                service,
+                credentials
+            )
             val addressBookEntities = syncAddressBookList(
                 service,
                 credentials
@@ -232,6 +291,11 @@ class ContactsRepository(
                                                 normalizeHref(davContact.href)!!,
                                                 davContact.etag,
                                             )
+
+                                            // Just-detected conflict: the local edit is kept pending
+                                            // and already recorded in contact_conflicts - don't let
+                                            // this pull overwrite it.
+                                            if (entity.id in conflictedIds) return@forEach
 
                                             var finalEntity = downloadPhotoIfNeeded(
                                                 entity,
@@ -295,7 +359,7 @@ class ContactsRepository(
                 }
             }
 
-            updateLocalDatabase(allEntitiesMap.values.toList())
+            updateLocalDatabase(allEntitiesMap.values.toList(), conflictedIds)
             SingleContactWidget.updateAll(context)
 
             Result.success(
@@ -557,10 +621,13 @@ class ContactsRepository(
         )
         .trim('-')
 
-    private suspend fun updateLocalDatabase(allEntities: List<ContactEntity>) {
+    private suspend fun updateLocalDatabase(
+        allEntities: List<ContactEntity>,
+        preserveIds: Set<String> = emptySet(),
+    ) {
         val serverIds = allEntities
             .map { it.id }
-            .toSet()
+            .toSet() + preserveIds
         val localContacts = contactDao.getAllContactsSync()
         val toDelete = localContacts.filter {
             !serverIds.contains(it.contact.id) &&
@@ -599,117 +666,24 @@ class ContactsRepository(
         }
     }
 
-    /** Saves a contact locally or to the server. */
-    suspend fun saveContact(contact: ContactEntity): Result<Unit> = syncMutex.withLock {
-        val credentials = authRepository.credentials.first()
-        val includeCountryCode = settingsRepository.alwaysAddCountryCode.first()
-
-        val contactIsLocal = contact.addressBookHref?.let { isLocalAddressBook(it) } == true
-        if (credentials == null || contactIsLocal) {
-            return saveContactLocally(
-                contact,
-                includeCountryCode
-            )
-        }
-
-        return try {
-            val service = NextcloudApiProvider.createService(
-                credentials,
-                authRepository
-            )
-            var updatedContact = contact
-
-            if (updatedContact.addressBookHref == null) {
-                val availableBooks = addressBookDao
-                    .getAllAddressBooks()
-                    .first()
-                val targetBook =
-                    availableBooks.find { it.isVisible } ?: availableBooks.firstOrNull()
-                if (targetBook != null) {
-                    updatedContact =
-                        updatedContact.copy(addressBookHref = normalizeHref(targetBook.href))
-                }
-            } else {
-                updatedContact =
-                    updatedContact.copy(addressBookHref = normalizeHref(updatedContact.addressBookHref))
-            }
-
-            val phones = updatedContact.phones ?: emptyList()
-            val formattedPhones = phones.map {
-                it.copy(
-                    value = PhoneFormatter.format(
-                        it.value,
-                        includeCountryCode,
-                        context,
-                        it.region
-                    )
-                )
-            }
-            updatedContact = updatedContact.copy(phones = formattedPhones)
-
-            if (updatedContact.photoUrl?.startsWith("file://") == true) {
-                val clean = updatedContact.photoUrl.substringBefore("?")
-                updatedContact =
-                    updatedContact.copy(photoUrl = "$clean?t=${System.currentTimeMillis()}")
-            }
-
-            val vcard = vCardMapper.mapEntityToVCard(updatedContact)
-            val vcardString = Ezvcard
-                .write(vcard)
-                .version(VCardVersion.V4_0)
-                .go()
-
-            val fullPath = updatedContact.contactHref
-                ?.removePrefix(credentials.serverUrl)
-                ?.removePrefix("/")
-                ?: if (updatedContact.addressBookHref != null) {
-                    val base = updatedContact.addressBookHref
-                        .removePrefix(credentials.serverUrl)
-                        .removePrefix("/")
-                    if (base.endsWith("/")) "$base${updatedContact.id}.vcf" else "$base/${updatedContact.id}.vcf"
-                } else {
-                    "remote.php/dav/addressbooks/users/${credentials.username}/contacts/${updatedContact.id}.vcf"
-                }
-
-            val response = service.putContactByPath(
-                fullPath,
-                vcardString.toRequestBody("text/vcard".toMediaType())
-            )
-
-            if (response.isSuccessful) {
-                contactDao.insertContacts(
-                    listOf(
-                        updatedContact.copy(
-                            contactHref = normalizeHref(
-                                fullPath
-                            )
-                        )
-                    )
-                )
-                SingleContactWidget.updateAll(context)
-                Result.success(Unit)
-            } else Result.failure(Exception("Server returned ${response.code()}"))
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-    private suspend fun saveContactLocally(
+    /** Fills in a default address book when [contact] doesn't have one, and applies the same
+     *  phone-formatting and photo cache-busting whether the save ends up local or remote. */
+    private suspend fun prepareContactForSave(
         contact: ContactEntity,
         includeCountryCode: Boolean,
-    ): Result<Unit> {
-        var updatedContact = contact
-        if (updatedContact.addressBookHref == null) {
+    ): ContactEntity {
+        var updated = contact
+        if (updated.addressBookHref == null) {
             val availableBooks = addressBookDao
                 .getAllAddressBooks()
                 .first()
             val targetBook = availableBooks.find { it.isVisible } ?: availableBooks.firstOrNull()
             if (targetBook != null) {
-                updatedContact = updatedContact.copy(addressBookHref = targetBook.href)
+                updated = updated.copy(addressBookHref = targetBook.href)
             }
         }
 
-        val phones = updatedContact.phones ?: emptyList()
+        val phones = updated.phones ?: emptyList()
         val formattedPhones = phones.map {
             it.copy(
                 value = PhoneFormatter.format(
@@ -720,16 +694,287 @@ class ContactsRepository(
                 )
             )
         }
-        updatedContact = updatedContact.copy(phones = formattedPhones)
+        updated = updated.copy(phones = formattedPhones)
 
-        if (updatedContact.photoUrl?.startsWith("file://") == true) {
-            val clean = updatedContact.photoUrl.substringBefore("?")
-            updatedContact =
-                updatedContact.copy(photoUrl = "$clean?t=${System.currentTimeMillis()}")
+        if (updated.photoUrl?.startsWith("file://") == true) {
+            val clean = updated.photoUrl.substringBefore("?")
+            updated = updated.copy(photoUrl = "$clean?t=${System.currentTimeMillis()}")
         }
 
+        return updated
+    }
+
+    /** The WebDAV path [contact] lives (or will be created) at, relative to the server root. */
+    private fun resolveContactPath(
+        contact: ContactEntity,
+        credentials: NextcloudCredentials,
+    ): String = contact.contactHref
+        ?.removePrefix(credentials.serverUrl)
+        ?.removePrefix("/")
+        ?: if (contact.addressBookHref != null) {
+            val base = contact.addressBookHref
+                .removePrefix(credentials.serverUrl)
+                .removePrefix("/")
+            if (base.endsWith("/")) "$base${contact.id}.vcf" else "$base/${contact.id}.vcf"
+        } else {
+            "remote.php/dav/addressbooks/users/${credentials.username}/contacts/${contact.id}.vcf"
+        }
+
+    private fun buildVCardString(contact: ContactEntity): String {
+        val vcard = vCardMapper.mapEntityToVCard(contact)
+        return Ezvcard
+            .write(vcard)
+            .version(VCardVersion.V4_0)
+            .go()
+    }
+
+    /** Fetches the server's current copy of the contact at [path], e.g. to show as the other side of a conflict. */
+    private suspend fun fetchServerSnapshot(
+        service: NextcloudService,
+        path: String,
+        bookHref: String?,
+    ): ContactEntity? = try {
+        val response = service.getContactByPath(path)
+        val vcardText = response.body()?.string()
+        if (!response.isSuccessful || vcardText == null) {
+            null
+        } else {
+            val vcard = Ezvcard.parse(vcardText).first()
+            val etag = response.headers()["ETag"]?.trim('"')
+            vcard?.let {
+                vCardMapper.mapVCardToEntity(
+                    it,
+                    normalizeHref(bookHref) ?: "",
+                    normalizeHref(path)!!,
+                    etag
+                )
+            }
+        }
+    } catch (e: Exception) {
+        Log.e(TAG, "Failed to fetch server snapshot for conflict: ${e.message}")
+        null
+    }
+
+    private suspend fun recordConflict(
+        contactId: String,
+        serverSnapshot: ContactEntity?,
+    ) {
+        contactConflictDao.insertOrReplace(
+            ContactConflictEntity(
+                contactId = contactId,
+                serverSnapshotJson = serverSnapshot?.let { contactEntityAdapter.toJson(it) },
+                detectedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    /**
+     * Saves a contact locally or to the server.
+     *
+     * If the server can't be reached, the edit is kept locally (marked [ContactEntity.pendingSync])
+     * and pushed up on the next successful [syncContacts] - see [SaveOutcome.QueuedOffline]. If the
+     * server's copy has changed since this edit was based on, the edit is kept locally rather than
+     * overwriting it, and surfaced via [conflicts] - see [SaveOutcome.Conflict].
+     */
+    suspend fun saveContact(contact: ContactEntity): Result<SaveOutcome> = syncMutex.withLock {
+        val credentials = authRepository.credentials.first()
+        val includeCountryCode = settingsRepository.alwaysAddCountryCode.first()
+        val contactIsLocal = contact.addressBookHref?.let { isLocalAddressBook(it) } == true
+        val prepared = prepareContactForSave(contact, includeCountryCode)
+
+        if (credentials == null || contactIsLocal) {
+            return try {
+                contactDao.insertContacts(listOf(prepared.copy(pendingSync = false)))
+                SingleContactWidget.updateAll(context)
+                Result.success(SaveOutcome.Saved)
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+
+        val finalContact = prepared.copy(addressBookHref = normalizeHref(prepared.addressBookHref))
+
         return try {
-            contactDao.insertContacts(listOf(updatedContact))
+            val service = NextcloudApiProvider.createService(
+                credentials,
+                authRepository
+            )
+            val fullPath = resolveContactPath(finalContact, credentials)
+            val vcardString = buildVCardString(finalContact)
+            val ifMatch = finalContact.contactHref
+                ?.takeIf { it.isNotBlank() }
+                ?.let { finalContact.etag }
+
+            val response = service.putContactByPath(
+                fullPath,
+                vcardString.toRequestBody("text/vcard".toMediaType()),
+                ifMatch
+            )
+
+            when {
+                response.isSuccessful -> {
+                    val newEtag = response.headers()["ETag"]?.trim('"')
+                    contactDao.insertContacts(
+                        listOf(
+                            finalContact.copy(
+                                contactHref = normalizeHref(fullPath),
+                                etag = newEtag ?: finalContact.etag,
+                                pendingSync = false
+                            )
+                        )
+                    )
+                    contactConflictDao.deleteByContactId(finalContact.id)
+                    SingleContactWidget.updateAll(context)
+                    Result.success(SaveOutcome.Saved)
+                }
+
+                response.code() == 412 -> {
+                    contactDao.insertContacts(listOf(finalContact.copy(pendingSync = true)))
+                    recordConflict(
+                        finalContact.id,
+                        fetchServerSnapshot(service, fullPath, finalContact.addressBookHref)
+                    )
+                    Result.success(SaveOutcome.Conflict)
+                }
+
+                else -> Result.failure(Exception("Server returned ${response.code()}"))
+            }
+        } catch (e: IOException) {
+            contactDao.insertContacts(listOf(finalContact.copy(pendingSync = true)))
+            SingleContactWidget.updateAll(context)
+            Result.success(SaveOutcome.QueuedOffline)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Pushes every locally-edited contact still waiting to reach the server (see
+     * [ContactEntity.pendingSync]). Returns the IDs of any that hit a conflict - the caller must
+     * keep those out of whatever it does with the contacts it just pulled from the server, so a
+     * stale pull doesn't clobber the still-unresolved local edit.
+     */
+    private suspend fun pushPendingContacts(
+        service: NextcloudService,
+        credentials: NextcloudCredentials,
+    ): Set<String> {
+        val pending = contactDao.getPendingSyncContacts()
+        val conflicted = mutableSetOf<String>()
+
+        for (contact in pending) {
+            if (contact.addressBookHref?.let { isLocalAddressBook(it) } == true) continue
+
+            try {
+                val fullPath = resolveContactPath(contact, credentials)
+                val vcardString = buildVCardString(contact)
+                val ifMatch = contact.contactHref
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { contact.etag }
+
+                val response = service.putContactByPath(
+                    fullPath,
+                    vcardString.toRequestBody("text/vcard".toMediaType()),
+                    ifMatch
+                )
+
+                when {
+                    response.isSuccessful -> {
+                        val newEtag = response.headers()["ETag"]?.trim('"')
+                        contactDao.insertContacts(
+                            listOf(
+                                contact.copy(
+                                    contactHref = normalizeHref(fullPath),
+                                    etag = newEtag ?: contact.etag,
+                                    pendingSync = false
+                                )
+                            )
+                        )
+                        contactConflictDao.deleteByContactId(contact.id)
+                    }
+
+                    response.code() == 412 -> {
+                        recordConflict(
+                            contact.id,
+                            fetchServerSnapshot(service, fullPath, contact.addressBookHref)
+                        )
+                        conflicted.add(contact.id)
+                    }
+
+                    contact.contactHref != null && response.code() == 404 -> {
+                        // Deleted on the server while this device edited it offline.
+                        recordConflict(contact.id, null)
+                        conflicted.add(contact.id)
+                    }
+
+                    else -> Log.e(
+                        TAG,
+                        "Failed to push pending contact ${contact.id}: ${response.code()}"
+                    )
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to push pending contact ${contact.id}: ${e.message}")
+            }
+        }
+
+        return conflicted
+    }
+
+    /** Keeps [contactId]'s local edit and overwrites the server's copy with it unconditionally. */
+    suspend fun resolveConflictKeepMine(contactId: String): Result<Unit> = syncMutex.withLock {
+        val credentials =
+            authRepository.credentials.first() ?: return Result.failure(Exception("Not logged in"))
+        val local =
+            contactDao.getContactById(contactId)?.contact ?: return Result.failure(Exception("Contact not found"))
+
+        return try {
+            val service = NextcloudApiProvider.createService(
+                credentials,
+                authRepository
+            )
+            val fullPath = resolveContactPath(local, credentials)
+            val vcardString = buildVCardString(local)
+            val response = service.putContactByPath(
+                fullPath,
+                vcardString.toRequestBody("text/vcard".toMediaType())
+            )
+
+            if (response.isSuccessful) {
+                val newEtag = response.headers()["ETag"]?.trim('"')
+                contactDao.insertContacts(
+                    listOf(
+                        local.copy(
+                            contactHref = normalizeHref(fullPath),
+                            etag = newEtag,
+                            pendingSync = false
+                        )
+                    )
+                )
+                contactConflictDao.deleteByContactId(contactId)
+                SingleContactWidget.updateAll(context)
+                Result.success(Unit)
+            } else {
+                Result.failure(Exception("Server returned ${response.code()}"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** Discards [contactId]'s local edit in favor of the server's copy (or, if it was deleted there, deletes it locally too). */
+    suspend fun resolveConflictKeepServer(contactId: String): Result<Unit> = syncMutex.withLock {
+        val conflict = contactConflictDao.getByContactId(contactId)
+            ?: return Result.failure(Exception("No conflict for this contact"))
+
+        return try {
+            if (conflict.serverSnapshotJson == null) {
+                contactDao.getContactById(contactId)?.contact?.let { contactDao.deleteContact(it) }
+            } else {
+                val serverEntity = contactEntityAdapter
+                    .fromJson(conflict.serverSnapshotJson)
+                    ?.copy(pendingSync = false)
+                if (serverEntity != null) contactDao.insertContacts(listOf(serverEntity))
+            }
+            contactConflictDao.deleteByContactId(contactId)
             SingleContactWidget.updateAll(context)
             Result.success(Unit)
         } catch (e: Exception) {
@@ -1186,7 +1431,7 @@ class ContactsRepository(
                     }
                 }
             }
-            return result
+            return result.map { }
         }
 
         val credentials =
