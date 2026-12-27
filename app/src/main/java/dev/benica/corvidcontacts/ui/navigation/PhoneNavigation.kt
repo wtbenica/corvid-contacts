@@ -384,6 +384,18 @@ fun PhoneNavigation(
                 )
             }
 
+            is Destination.ConflictReview -> NavEntry(
+                key = key,
+                metadata = ListDetailSceneStrategy.detailPane()
+            ) {
+                ConflictReviewContent(
+                    key,
+                    contactsViewModel,
+                    contactsRepository,
+                    backStack
+                )
+            }
+
             is Destination.ShareSelection -> NavEntry(
                 key = key,
                 metadata = ListDetailSceneStrategy.detailPane()

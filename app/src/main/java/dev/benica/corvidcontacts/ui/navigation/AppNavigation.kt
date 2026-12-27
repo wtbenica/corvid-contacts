@@ -95,6 +95,7 @@ fun AppNavigation(
             current is Destination.ShareSelection ||
             current is Destination.QrDisplay ||
             current is Destination.MergeReview ||
+            current is Destination.ConflictReview ||
             current is Destination.About ||
             current is Destination.Licenses
 
@@ -132,7 +133,7 @@ fun AppNavigation(
         viewModel = contactsViewModel,
         visible = current is Destination.ContactList || current is Destination.ContactDetail,
         onReview = { contactId ->
-            backStack.add(Destination.MergeReview(contactId, contactId, isSyncConflict = true))
+            backStack.add(Destination.ConflictReview(contactId))
         },
     )
 }

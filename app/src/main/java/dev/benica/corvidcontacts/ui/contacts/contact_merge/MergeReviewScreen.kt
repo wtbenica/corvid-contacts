@@ -2,7 +2,6 @@
 
 package dev.benica.corvidcontacts.ui.contacts.contact_merge
 
-import androidx.compose.material.icons.rounded.Check
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -114,8 +113,6 @@ fun MergeReviewScreen(
     allGroups: List<String> = emptyList(),
     addressBooks: List<AddressBookEntity> = emptyList(),
     showScaffold: Boolean = true,
-    // [survivor] is this device's edit and [absorbed] the server's copy of the same contact.
-    isSyncConflict: Boolean = false,
     onChromeChange: ((ScreenChrome) -> Unit)? = null,
     // Only rendered here when showScaffold is true; embedders pass their own otherwise.
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
@@ -270,47 +267,18 @@ fun MergeReviewScreen(
         )
     }
 
-    fun save() {
-        isMerging = true
-        scope.launch {
-            val merged = state.buildMergedEntity()
-            // Final formatting pass to apply country code preference to all numbers
-            val formattedPhones = merged.phones?.map { p ->
-                p.copy(
-                    value = PhoneFormatter.format(
-                        phone = p.value,
-                        includeCountryCode = includeCountryCode,
-                        context = context,
-                        region = p.region
-                    )
-                )
-            }
-            val success = onConfirm(
-                merged.copy(phones = formattedPhones),
-                absorbed.contact,
-                state.photoChoice == PhotoChoice.ABSORBED
-            )
-            isMerging = false
-            if (!success) {
-                snackbarHostState.showSnackbar(errorMessage)
-            }
-        }
-    }
-
     BackHandler {
-        if (state.hasChanges() && !isSyncConflict) {
+        if (state.hasChanges()) {
             showUnsavedChangesDialog = true
         } else {
             onCancel()
         }
     }
 
-    val chromeTitle = stringResource(
-        if (isSyncConflict) R.string.sync_conflict_dialog_title else R.string.merge_review_title
-    )
+    val chromeTitle = stringResource(R.string.merge_review_title)
     val chromeNavigationIcon: @Composable () -> Unit = {
         BackNavButton {
-            if (state.hasChanges() && !isSyncConflict) {
+            if (state.hasChanges()) {
                 showUnsavedChangesDialog = true
             } else {
                 onCancel()
@@ -327,9 +295,9 @@ fun MergeReviewScreen(
             )
         } else {
             CCIconButton(
-                icon = if (isSyncConflict) Icons.Rounded.Check else Icons.AutoMirrored.Rounded.CallMerge,
-                contentDescription = if (isSyncConflict) R.string.action_save else R.string.merge_review_confirm_action,
-                onClick = { if (isSyncConflict) save() else showConfirmDialog = true },
+                icon = Icons.AutoMirrored.Rounded.CallMerge,
+                contentDescription = R.string.merge_review_confirm_action,
+                onClick = { showConfirmDialog = true },
                 color = MaterialTheme.colorScheme.onSurface,
                 enabled = !isMerging
             )
@@ -352,14 +320,7 @@ fun MergeReviewScreen(
         CCScrollableColumn(
             systemPadding = padding
         ) {
-            if (isSyncConflict) {
-                Text(
-                    stringResource(R.string.sync_conflict_review_note),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-
-            if (addressBooks.size > 1 && !isSyncConflict) {
+            if (addressBooks.size > 1) {
                 var addressBookExpanded by remember { mutableStateOf(false) }
                 val currentBook = addressBooks.find { it.href == state.selectedAddressBookHref }
 
@@ -390,9 +351,7 @@ fun MergeReviewScreen(
                         titleRes = R.string.edit_section_name_photo,
                         icon = Icons.Outlined.AccountBox
                     ) {
-                        conflictMap[ConflictField.PHOTO_URL]
-                            ?.takeUnless { it.survivorValue == it.absorbedValue && isSyncConflict }
-                            ?.let {
+                        conflictMap[ConflictField.PHOTO_URL]?.let {
                             MergeConflictPhotoField(
                                 survivor = survivor,
                                 absorbed = absorbed,
@@ -843,7 +802,32 @@ fun MergeReviewScreen(
             confirmButton = R.string.merge_review_confirm_action,
             onConfirm = {
                 showConfirmDialog = false
-                save()
+                isMerging = true
+                scope.launch {
+                    val merged = state.buildMergedEntity()
+                    // Final formatting pass to apply country code preference to all numbers
+                    val formattedPhones = merged.phones?.map { p ->
+                        p.copy(
+                            value = PhoneFormatter.format(
+                                phone = p.value,
+                                includeCountryCode = includeCountryCode,
+                                context = context,
+                                region = p.region
+                            )
+                        )
+                    }
+                    val finalMerged = merged.copy(phones = formattedPhones)
+
+                    val success = onConfirm(
+                        finalMerged,
+                        absorbed.contact,
+                        state.photoChoice == PhotoChoice.ABSORBED
+                    )
+                    isMerging = false
+                    if (!success) {
+                        snackbarHostState.showSnackbar(errorMessage)
+                    }
+                }
             },
             dismissButton = R.string.action_cancel,
         )

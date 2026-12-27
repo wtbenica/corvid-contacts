@@ -109,7 +109,6 @@ private fun PhotoCandidate(
             },
             baseColor = color.active(),
             hasPhoto = contact.contact.hasPhoto,
-            photoUrl = contact.contact.photoUrl,
             id = contact.contact.id,
             size = avatarSize,
             initials = contact.contact.getInitials()

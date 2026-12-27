@@ -519,5 +519,9 @@
     <string name="sync_conflict_use_server_deleted">삭제</string>
     <string name="sync_conflict_cancel">나중에 결정</string>
     <string name="sync_conflict_review">검토</string>
-    <string name="sync_conflict_review_note">서로 다른 입력란에는 먼저 이 기기의 값이 표시됩니다. 원하면 서버의 값을 선택하세요. 전화번호 같은 목록에는 두 버전의 항목이 모두 포함되므로 원하지 않는 항목은 삭제하세요.</string>
+    <string name="sync_conflict_review_note">다른 부분만 표시됩니다. 각 항목의 값을 선택하고, 유지할 목록 항목을 체크하세요.</string>
+    <string name="sync_conflict_this_device">이 기기</string>
+    <string name="sync_conflict_server">서버</string>
+    <string name="sync_conflict_empty">비어 있음</string>
+    <string name="sync_conflict_no_differences">두 버전에 표시되는 정보가 같습니다.</string>
 </resources>

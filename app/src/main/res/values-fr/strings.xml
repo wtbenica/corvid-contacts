@@ -548,5 +548,9 @@
     <string name="sync_conflict_use_server_deleted">Le supprimer</string>
     <string name="sync_conflict_cancel">Décider plus tard</string>
     <string name="sync_conflict_review">Examiner</string>
-    <string name="sync_conflict_review_note">Les champs qui diffèrent contiennent d’abord la valeur de cet appareil. Choisissez la valeur du serveur si vous la préférez. Les listes, comme les numéros de téléphone, contiennent les entrées des deux versions : supprimez celles dont vous ne voulez pas.</string>
+    <string name="sync_conflict_review_note">Seules les différences sont affichées. Choisissez une valeur pour chaque champ et cochez les entrées de liste à conserver.</string>
+    <string name="sync_conflict_this_device">Cet appareil</string>
+    <string name="sync_conflict_server">Serveur</string>
+    <string name="sync_conflict_empty">Vide</string>
+    <string name="sync_conflict_no_differences">Les deux versions affichent les mêmes informations.</string>
 </resources>
