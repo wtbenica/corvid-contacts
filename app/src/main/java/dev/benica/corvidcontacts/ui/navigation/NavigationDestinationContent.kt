@@ -2,6 +2,8 @@
 
 package dev.benica.corvidcontacts.ui.navigation
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import dev.benica.corvidcontacts.data.merge.ContactComparison
 import android.content.Context
 import androidx.compose.material3.SnackbarHostState
@@ -278,17 +280,25 @@ internal fun MergeReviewContent(
         if (key.isSyncConflict) {
             conflict?.serverSnapshot?.let { ContactWithAddressBook(it, survivorNonNull?.addressBook) }
         } else absorbed
-    val comparison = remember(survivorNonNull?.contact, conflict) {
+    val comparison = remember(survivorNonNull?.contact, conflict?.serverSnapshot, conflict?.base) {
         val server = conflict?.serverSnapshot
         if (survivorNonNull != null && server != null) {
             ContactComparison(survivorNonNull.contact, server, conflict.base)
         } else null
     }
+    // Saving removes what the screen is built from (the conflict, or the absorbed contact), so keep
+    // the last of it. Otherwise the screen is gone before it can navigate away.
+    var inputs by remember {
+        mutableStateOf<Triple<ContactWithAddressBook, ContactWithAddressBook, ContactComparison?>?>(null)
+    }
     if (survivorNonNull != null && absorbedNonNull != null) {
+        inputs = Triple(survivorNonNull, absorbedNonNull, comparison)
+    }
+    inputs?.let { (shownSurvivor, shownAbsorbed, shownComparison) ->
         val alwaysAddCountryCode by contactsViewModel.alwaysAddCountryCode.collectAsState()
         MergeReviewScreen(
-            survivor = survivorNonNull,
-            absorbed = absorbedNonNull,
+            survivor = shownSurvivor,
+            absorbed = shownAbsorbed,
             onConfirm = { merged, absorbedContact, useAbsorbedPhoto ->
                 val success =
                     if (key.isSyncConflict) contactsViewModel.resolveConflict(merged)
@@ -309,7 +319,7 @@ internal fun MergeReviewContent(
             },
             geocoderRepository = geocoderRepository,
             includeCountryCode = alwaysAddCountryCode,
-            comparison = comparison,
+            comparison = shownComparison,
             allContacts = allContacts,
             allGroups = allGroups,
             addressBooks = addressBooks,
