@@ -513,4 +513,16 @@ class ContactsRepositoryServerTest : RepositoryTestBase() {
 
         assertEquals("\"etag-2\"", requestsOf("PUT").last().headers["If-Match"])
     }
+
+    @Test
+    fun `an edit made while the server is down behind a proxy is queued`() {
+        seedBooks(book(bookHref))
+        seedContacts(contact("c1", bookHref, "Ada Lovelace").copy(contactHref = "${bookHref}c1.vcf", etag = "\"etag-1\""))
+        putStatus = 502
+
+        val result = runBlocking { repository.saveContact(contactInRoom("c1")!!.copy(displayName = "Ada L.")) }
+
+        assertEquals(SaveOutcome.QueuedOffline, result.getOrNull())
+        assertTrue(contactInRoom("c1")?.pendingSync == true)
+    }
 }

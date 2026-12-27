@@ -832,6 +832,9 @@ class ContactsRepository(
                     Result.success(SaveOutcome.Conflict)
                 }
 
+                // A proxy in front of a server that's down or in maintenance.
+                response.code() in 502..504 -> throw IOException("Server returned ${response.code()}")
+
                 else -> Result.failure(Exception("Server returned ${response.code()}"))
             }
         } catch (e: IOException) {
