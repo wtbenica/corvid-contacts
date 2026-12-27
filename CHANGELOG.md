@@ -15,6 +15,7 @@ Google Play is a summary of the user-visible items below.
 ### Fixed
 
 - Fix save messages not appearing on phones.
+- Keep "my card" set when it is merged into another contact.
 - Show messages at the bottom of the screen.
 
 ## 1.0.6

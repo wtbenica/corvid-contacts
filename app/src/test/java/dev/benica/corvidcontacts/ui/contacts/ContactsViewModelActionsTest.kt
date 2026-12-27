@@ -397,6 +397,18 @@ class ContactsViewModelActionsTest : ViewModelTestBase() {
     }
 
     @Test
+    fun `merging my card into another contact makes the survivor my card`() {
+        seed(entity("survivor", "Ada"), entity("absorbed", "A. Lovelace"))
+        runBlocking { settingsRepository.saveSelfContactId("absorbed") }
+        val viewModel = viewModel()
+        viewModel.waitForShown(2)
+
+        runBlocking { viewModel.mergeContacts(stored("survivor")!!, stored("absorbed")!!) }
+
+        assertEquals("survivor", runBlocking { settingsRepository.selfContactId.first() })
+    }
+
+    @Test
     fun `merging repoints other contacts' links to the absorbed contact at the survivor`() {
         seed(
             entity("survivor", "Ada"),

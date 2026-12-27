@@ -1041,6 +1041,9 @@ class ContactsViewModel(
 
         val deleteResult = repository.deleteContact(absorbedContact)
         return if (deleteResult.isSuccess) {
+            if (settingsRepository.selfContactId.first() == absorbedContact.id) {
+                settingsRepository.saveSelfContactId(mergedSurvivor.id)
+            }
             _events.emit(ContactsEvent.Message(ContactsEvent.ContactsMessage.ContactsMerged))
             true
         } else {
