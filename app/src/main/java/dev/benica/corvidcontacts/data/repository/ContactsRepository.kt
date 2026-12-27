@@ -4,6 +4,7 @@ package dev.benica.corvidcontacts.data.repository
 
 import dev.benica.corvidcontacts.data.merge.ContactComparison
 import dev.benica.corvidcontacts.data.local.ContactBaseEntity
+import dev.benica.corvidcontacts.data.local.PendingDeleteEntity
 import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log
@@ -153,6 +154,9 @@ class ContactsRepository(
             }
         }
 
+    /** Contacts whose queued delete was dropped because the server's copy had changed. */
+    val refusedDeletes: Flow<List<PendingDeleteEntity>> = contactConflictDao.observeRefusedDeletes()
+
     val archivedContacts: Flow<List<ContactWithAddressBook>> = contactDao.getArchivedContacts()
 
     /**
@@ -255,10 +259,14 @@ class ContactsRepository(
                 credentials,
                 authRepository
             )
-            val unpushedIds = pushPendingContacts(
+            val unsentEdits = pushPendingContacts(
                 service,
                 credentials
             )
+            // After the edits, so a merged-away contact isn't deleted before its survivor is sent.
+            pushPendingDeletes(service, credentials)
+            // Contacts the pull below must leave as they are here.
+            val unpushedIds = unsentEdits + contactConflictDao.getPendingDeletes().map { it.contactId }
             val addressBookEntities = syncAddressBookList(
                 service,
                 credentials
@@ -649,6 +657,7 @@ class ContactsRepository(
         addressBookDao.clearAllExceptLocal()
         contactConflictDao.clearConflicts()
         contactConflictDao.clearBases()
+        contactConflictDao.clearPendingDeletes()
         settingsRepository.apply {
             saveSelfContactId(null)
             saveLastOnboardedAccountKey(null)
@@ -664,6 +673,7 @@ class ContactsRepository(
         photoManager.deleteAllPhotos()
         contactConflictDao.clearConflicts()
         contactConflictDao.clearBases()
+        contactConflictDao.clearPendingDeletes()
         settingsRepository.apply {
             saveSelfContactId(null)
             saveLocalOnlyMode(false)
@@ -884,6 +894,10 @@ class ContactsRepository(
                 authRepository
             )
             val fullPath = resolveContactPath(finalContact, credentials)
+            // A contact saved back to where a queued delete points mustn't be deleted by it.
+            normalizeHref(fullPath)?.let {
+                contactConflictDao.removePendingDeleteAt(finalContact.id, it)
+            }
             val vcardString = buildVCardString(finalContact)
             val ifMatch = finalContact.contactHref
                 ?.takeIf { it.isNotBlank() }
@@ -1184,38 +1198,99 @@ class ContactsRepository(
         ).isSuccess
     }
 
-    /** Deletes a contact from the server and local storage. */
-    suspend fun deleteContact(contact: ContactEntity): Result<Unit> {
+    /**
+     * Deletes a contact here and on the server. If the server can't be reached, it's deleted there
+     * on the next sync, and the result is [SaveOutcome.QueuedOffline].
+     *
+     * @param offline The server is already known to be unreachable, so don't wait on it again.
+     */
+    suspend fun deleteContact(
+        contact: ContactEntity,
+        offline: Boolean = false,
+    ): Result<SaveOutcome> = syncMutex.withLock {
         val credentials = authRepository.credentials.first()
         val contactIsLocal = contact.addressBookHref?.let { isLocalAddressBook(it) } == true
-        if (credentials == null || contactIsLocal) {
-            return try {
-                contactDao.deleteContact(contact)
-                SingleContactWidget.updateAll(context)
-                Result.success(Unit)
-            } catch (e: Exception) {
-                Result.failure(e)
-            }
-        }
-        val service = NextcloudApiProvider.createService(
-            credentials,
-            authRepository
-        )
-        val fullPath = contact.contactHref
-            ?.removePrefix(credentials.serverUrl)
-            ?.removePrefix("/")
-            ?: return Result.failure(Exception("No path"))
 
         return try {
-            if (service.deleteContactByPath(fullPath).isSuccessful) {
-                contactDao.deleteContact(contact)
-                SingleContactWidget.updateAll(context)
-                Result.success(Unit)
-            } else Result.failure(Exception("Delete failed"))
+            val neverSent = contact.pendingSync && contact.contactHref.isNullOrBlank()
+            val outcome =
+                if (credentials == null || contactIsLocal || neverSent) {
+                    SaveOutcome.Saved
+                } else {
+                    deleteFromServer(credentials, contact, contact.etag, offline)
+                }
+            contactDao.deleteContact(contact)
+            forgetSyncState(contact.id)
+            SingleContactWidget.updateAll(context)
+            Result.success(outcome)
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
+
+    /**
+     * Deletes [contact]'s server copy, or queues that if the server can't be reached.
+     *
+     * @param queuedEtag What the server's copy must still match for a queued delete to go ahead.
+     * @throws IllegalStateException if the server refused.
+     */
+    private suspend fun deleteFromServer(
+        credentials: NextcloudCredentials,
+        contact: ContactEntity,
+        queuedEtag: String?,
+        offline: Boolean = false,
+    ): SaveOutcome {
+        val href = requireNotNull(contact.contactHref?.takeIf { it.isNotBlank() }) { "No path" }
+        if (!offline) {
+            try {
+                val service = NextcloudApiProvider.createService(
+                    credentials,
+                    authRepository
+                )
+                val response = service.deleteContactByPath(
+                    href
+                        .removePrefix(credentials.serverUrl)
+                        .removePrefix("/")
+                )
+                if (response.isSuccessful || response.code() == 404) return SaveOutcome.Saved
+                check(response.code() in 502..504) { "Delete failed: ${response.code()}" }
+            } catch (e: IOException) {
+                Log.d(TAG, "Server unreachable, queueing delete: ${e.message}")
+            }
+        }
+        contactConflictDao.insertPendingDelete(
+            PendingDeleteEntity(contact.id, href, queuedEtag, contact.getEffectiveDisplayName())
+        )
+        return SaveOutcome.QueuedOffline
+    }
+
+    /** Sends the deletes made while the server couldn't be reached. */
+    private suspend fun pushPendingDeletes(
+        service: NextcloudService,
+        credentials: NextcloudCredentials,
+    ) {
+        for (delete in contactConflictDao.getPendingDeletes()) {
+            val response = service.deleteContactByPath(
+                delete.contactHref
+                    .removePrefix(credentials.serverUrl)
+                    .removePrefix("/"),
+                delete.etag
+            )
+            when {
+                response.isSuccessful || response.code() == 404 ->
+                    contactConflictDao.removePendingDelete(delete.contactId)
+
+                // Someone changed it in the meantime. Keep their changes; the pull brings it back.
+                response.code() == 412 -> contactConflictDao.markDeleteRefused(delete.contactId)
+
+                response.code() in 502..504 -> throw IOException("Server returned ${response.code()}")
+
+                else -> Log.e(TAG, "Failed to push delete ${delete.contactId}: ${response.code()}")
+            }
+        }
+    }
+
+    suspend fun clearRefusedDeletes() = contactConflictDao.clearRefusedDeletes()
 
     /** Sets whether [href]'s contacts are mirrored to the system contacts. */
     suspend fun setAddressBookSharedWithSystem(href: String, share: Boolean) =
@@ -1501,7 +1576,7 @@ class ContactsRepository(
 
         if (sourceIsLocal || targetIsLocal) {
             val oldContactHref = contact.contactHref
-            val hadServerCopy = !sourceIsLocal && oldContactHref != null
+            val hadServerCopy = !sourceIsLocal && !oldContactHref.isNullOrBlank()
             val result = saveContact(
                 contact.copy(
                     addressBookHref = targetAddressBookHref,
@@ -1513,16 +1588,14 @@ class ContactsRepository(
             if (result.isSuccess && hadServerCopy) {
                 val credentials = authRepository.credentials.first()
                 if (credentials != null) {
-                    try {
-                        val service = NextcloudApiProvider.createService(
-                            credentials,
-                            authRepository
-                        )
-                        val path = oldContactHref
-                            .removePrefix(credentials.serverUrl)
-                            .removePrefix("/")
-                        service.deleteContactByPath(path)
-                    } catch (_: Exception) {
+                    syncMutex.withLock {
+                        try {
+                            // Unconditional when queued too: the contact lives on in its new book.
+                            deleteFromServer(credentials, contact, queuedEtag = null)
+                        } catch (e: IllegalStateException) {
+                            Log.e(TAG, "Failed to delete the moved contact: ${e.message}")
+                        }
+                        forgetSyncState(contact.id)
                     }
                 }
             }

@@ -524,6 +524,8 @@
     <string name="fill_in_address_none">Keine Treffer gefunden. Die Adresse bleibt unverändert.</string>
 
     <string name="snackbar_contact_saved_offline">Gespeichert. Wird synchronisiert, sobald du wieder online bist.</string>
+    <string name="snackbar_contacts_deleted_offline">Gelöscht. Wird synchronisiert, sobald Sie wieder online sind.</string>
+    <string name="snackbar_delete_refused">„%1$s“ wurde auf dem Server geändert und daher nicht gelöscht.</string>
     <string name="snackbar_contact_save_conflict">Gespeichert, aber dieser Kontakt wurde auch an anderer Stelle geändert. Prüfe ihn bei den Synchronisierungskonflikten.</string>
 
     <string name="sync_conflict_dialog_title">Synchronisierungskonflikt</string>

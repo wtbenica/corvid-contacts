@@ -539,6 +539,8 @@
     <string name="fill_in_address_none">No se encontraron coincidencias. La dirección se queda como está.</string>
 
     <string name="snackbar_contact_saved_offline">Guardado. Se sincronizará cuando vuelvas a tener conexión.</string>
+    <string name="snackbar_contacts_deleted_offline">Eliminado. Se sincronizará cuando vuelvas a tener conexión.</string>
+    <string name="snackbar_delete_refused">«%1$s» se ha modificado en el servidor, así que no se ha eliminado.</string>
     <string name="snackbar_contact_save_conflict">Guardado, pero este contacto también se cambió en otro lugar. Revísalo en los conflictos de sincronización.</string>
 
     <string name="sync_conflict_dialog_title">Conflicto de sincronización</string>

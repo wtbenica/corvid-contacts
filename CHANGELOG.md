@@ -9,12 +9,13 @@ Google Play is a summary of the user-visible items below.
 
 ### Added
 
-- Edit contacts while the server can't be reached; changes sync later.
+- Edit and delete contacts while the server can't be reached; changes sync later.
 - Combine changes made on this device and on the server, asking where they clash.
 
 ### Fixed
 
 - Fix save messages not appearing on phones.
+- Fix contacts moved off the server while offline coming back.
 - Keep "my card" set when it is merged into another contact.
 - Show messages at the bottom of the screen.
 

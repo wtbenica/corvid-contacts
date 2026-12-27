@@ -562,4 +562,65 @@ class ContactsRepositoryServerTest : RepositoryTestBase() {
         assertFalse(contactInRoom("c1")?.pendingSync == true)
         assertTrue(runBlocking { repository.conflicts.first() }.isEmpty())
     }
+
+    private fun seedSynced() {
+        seedBooks(book(bookHref))
+        seedContacts(contact("c1", bookHref, "Ada Lovelace").copy(contactHref = "${bookHref}c1.vcf", etag = "\"etag-1\""))
+    }
+
+    @Test
+    fun `a delete made while the server is down is sent on the next sync`() {
+        seedSynced()
+        deleteStatus = 503
+
+        val result = runBlocking { repository.deleteContact(contactInRoom("c1")!!) }
+
+        assertEquals(SaveOutcome.QueuedOffline, result.getOrNull())
+        assertNull(contactInRoom("c1"))
+
+        deleteStatus = 204
+        runBlocking { repository.syncContacts() }
+
+        assertEquals("\"etag-1\"", requestsOf("DELETE").last().headers["If-Match"])
+        assertTrue(runBlocking { repository.refusedDeletes.first() }.isEmpty())
+    }
+
+    @Test
+    fun `a queued delete of a contact since changed on the server is dropped and reported`() {
+        seedSynced()
+        deleteStatus = 503
+        runBlocking { repository.deleteContact(contactInRoom("c1")!!) }
+        deleteStatus = 412
+
+        runBlocking { repository.syncContacts() }
+
+        assertEquals(listOf("Ada Lovelace"), runBlocking { repository.refusedDeletes.first() }.map { it.name })
+    }
+
+    @Test
+    fun `deleting a contact the server never received only removes it here`() {
+        seedBooks(book(bookHref))
+        seedContacts(contact("c1", bookHref, "Ada Lovelace").copy(pendingSync = true))
+
+        val result = runBlocking { repository.deleteContact(contactInRoom("c1")!!) }
+
+        assertEquals(SaveOutcome.Saved, result.getOrNull())
+        assertNull(contactInRoom("c1"))
+        assertTrue(requestsOf("DELETE").isEmpty())
+    }
+
+    @Test
+    fun `a contact moved off the server while it is down is not moved back by the next sync`() {
+        seedSynced()
+        seedBooks(book(localHref))
+        deleteStatus = 503
+        putStatus = 503
+
+        runBlocking { repository.moveContact(contactInRoom("c1")!!, localHref) }
+        deleteStatus = 204
+        runBlocking { repository.syncContacts() }
+
+        assertEquals(localHref, contactInRoom("c1")?.addressBookHref)
+        assertEquals(2, requestsOf("DELETE").size)
+    }
 }

@@ -19,8 +19,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SystemContactHiddenEntity::class,
         ContactConflictEntity::class,
         ContactBaseEntity::class,
+        PendingDeleteEntity::class,
     ],
-    version = 28,
+    version = 29,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -156,6 +157,21 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds the queue of deletes waiting to reach the server. */
+        private val MIGRATION_28_29 = object : Migration(28, 29) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `pending_deletes` (" +
+                        "`contactId` TEXT NOT NULL, " +
+                        "`contactHref` TEXT NOT NULL, " +
+                        "`etag` TEXT, " +
+                        "`name` TEXT NOT NULL, " +
+                        "`refused` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`contactId`))"
+                )
+            }
+        }
+
         internal val MIGRATIONS = arrayOf(
             MIGRATION_19_20,
             MIGRATION_20_21,
@@ -165,7 +181,8 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_24_25,
             MIGRATION_25_26,
             MIGRATION_26_27,
-            MIGRATION_27_28
+            MIGRATION_27_28,
+            MIGRATION_28_29
         )
 
         @Volatile

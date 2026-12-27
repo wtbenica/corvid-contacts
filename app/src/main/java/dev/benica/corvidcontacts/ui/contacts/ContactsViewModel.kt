@@ -61,6 +61,22 @@ class ContactsViewModel(
     /** One-shot events (snackbar messages, sync-repair notices, errors) for the list screen to consume. */
     val events = _events.asSharedFlow()
 
+    init {
+        // Stored rather than emitted by the sync, which may run while the app is closed.
+        viewModelScope.launch {
+            repository.refusedDeletes.collect { refused ->
+                if (refused.isEmpty()) return@collect
+                _events.subscriptionCount.first { it > 0 }
+                repository.clearRefusedDeletes()
+                refused.forEach {
+                    _events.emit(
+                        ContactsEvent.Message(ContactsEvent.ContactsMessage.DeleteRefused(it.name))
+                    )
+                }
+            }
+        }
+    }
+
     private val _uiState = MutableStateFlow<ContactsUiState>(ContactsUiState.Loading)
 
     /** The current filtered/sorted contact list (or loading/error state) shown by the list screen. */
@@ -409,18 +425,17 @@ class ContactsViewModel(
             val contacts = (uiState.value as? ContactsUiState.Success)?.contacts ?: return@launch
             val toProcess = contacts.filter { selectedIds.contains(it.contact.id) }
 
+            var offline = false
             val successCount = toProcess.count { contactWithBook ->
-                repository.deleteContact(contactWithBook.contact).isSuccess
+                val result = repository.deleteContact(contactWithBook.contact, offline)
+                if (result.getOrNull() == SaveOutcome.QueuedOffline) offline = true
+                result.isSuccess
             }
             clearSelection()
 
             if (successCount > 0) {
                 _events.emit(
-                    ContactsEvent.Message(
-                        ContactsEvent.ContactsMessage.ContactsDeleted(
-                            successCount
-                        )
-                    )
+                    ContactsEvent.Message(deletedMessage(successCount, offline))
                 )
             }
             if (successCount < toProcess.size) {
@@ -678,13 +693,18 @@ class ContactsViewModel(
     suspend fun deleteContact(contact: ContactEntity): Boolean {
         val result = repository.deleteContact(contact)
         return if (result.isSuccess) {
-            _events.emit(ContactsEvent.Message(ContactsEvent.ContactsMessage.ContactsDeleted(1)))
+            val offline = result.getOrNull() == SaveOutcome.QueuedOffline
+            _events.emit(ContactsEvent.Message(deletedMessage(1, offline)))
             true
         } else {
             surfaceError(R.string.common_error_unknown)
             false
         }
     }
+
+    private fun deletedMessage(count: Int, offline: Boolean) =
+        if (offline) ContactsEvent.ContactsMessage.ContactsDeletedOffline
+        else ContactsEvent.ContactsMessage.ContactsDeleted(count)
 
     /**
      * Surfaces an error as a snackbar if contacts are present, otherwise shows a full-screen error.
@@ -1039,7 +1059,10 @@ class ContactsViewModel(
             repository.saveContact(other.copy(relationships = repointed))
         }
 
-        val deleteResult = repository.deleteContact(absorbedContact)
+        val deleteResult = repository.deleteContact(
+            absorbedContact,
+            offline = saveResult.getOrNull() == SaveOutcome.QueuedOffline
+        )
         return if (deleteResult.isSuccess) {
             if (settingsRepository.selfContactId.first() == absorbedContact.id) {
                 settingsRepository.saveSelfContactId(mergedSurvivor.id)

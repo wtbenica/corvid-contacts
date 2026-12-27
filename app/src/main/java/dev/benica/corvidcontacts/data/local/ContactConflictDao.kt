@@ -36,4 +36,28 @@ interface ContactConflictDao {
 
     @Query("DELETE FROM contact_bases")
     suspend fun clearBases()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPendingDelete(delete: PendingDeleteEntity)
+
+    @Query("SELECT * FROM pending_deletes WHERE refused = 0")
+    suspend fun getPendingDeletes(): List<PendingDeleteEntity>
+
+    @Query("SELECT * FROM pending_deletes WHERE refused = 1")
+    fun observeRefusedDeletes(): Flow<List<PendingDeleteEntity>>
+
+    @Query("UPDATE pending_deletes SET refused = 1 WHERE contactId = :contactId")
+    suspend fun markDeleteRefused(contactId: ContactId)
+
+    @Query("DELETE FROM pending_deletes WHERE contactId = :contactId")
+    suspend fun removePendingDelete(contactId: ContactId)
+
+    @Query("DELETE FROM pending_deletes WHERE contactId = :contactId AND contactHref = :contactHref")
+    suspend fun removePendingDeleteAt(contactId: ContactId, contactHref: String)
+
+    @Query("DELETE FROM pending_deletes WHERE refused = 1")
+    suspend fun clearRefusedDeletes()
+
+    @Query("DELETE FROM pending_deletes")
+    suspend fun clearPendingDeletes()
 }

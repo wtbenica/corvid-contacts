@@ -539,6 +539,8 @@
     <string name="fill_in_address_none">Aucune correspondance trouvée. L\'adresse reste telle quelle.</string>
 
     <string name="snackbar_contact_saved_offline">Enregistré. La synchronisation aura lieu quand vous serez de nouveau en ligne.</string>
+    <string name="snackbar_contacts_deleted_offline">Supprimé. La synchronisation se fera dès que vous serez de nouveau en ligne.</string>
+    <string name="snackbar_delete_refused">« %1$s » a été modifié sur le serveur et n’a donc pas été supprimé.</string>
     <string name="snackbar_contact_save_conflict">Enregistré, mais ce contact a aussi été modifié ailleurs. Vérifiez-le dans les conflits de synchronisation.</string>
 
     <string name="sync_conflict_dialog_title">Conflit de synchronisation</string>

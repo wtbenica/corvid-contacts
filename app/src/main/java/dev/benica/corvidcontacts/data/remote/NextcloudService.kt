@@ -42,6 +42,8 @@ interface NextcloudService {
             value = "path",
             encoded = true
         ) path: String,
+        /** When set, the server rejects the delete with 412 if its current copy's ETag differs. */
+        @Header("If-Match") ifMatch: String? = null,
     ): retrofit2.Response<Unit>
 
     /** Deletes a WebDAV collection (e.g. an address book) and everything inside it. Functionally

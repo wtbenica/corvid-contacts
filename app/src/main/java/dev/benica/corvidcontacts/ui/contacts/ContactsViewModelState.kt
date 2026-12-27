@@ -57,6 +57,12 @@ sealed class ContactsEvent {
         /** [count] contacts were deleted. */
         data class ContactsDeleted(val count: Int) : ContactsMessage()
 
+        /** Contacts were deleted here; the server will catch up on the next sync. */
+        object ContactsDeletedOffline : ContactsMessage()
+
+        /** [name] wasn't deleted because it had changed on the server. */
+        data class DeleteRefused(val name: String) : ContactsMessage()
+
         /** [count] contacts were moved to a different address book. */
         data class ContactsMoved(val count: Int) : ContactsMessage()
 
