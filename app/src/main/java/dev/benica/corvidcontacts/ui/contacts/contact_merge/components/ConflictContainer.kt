@@ -30,6 +30,7 @@ import dev.benica.corvidcontacts.extensions.surfaceVariant
 fun ConflictContainer(
     modifier: Modifier = Modifier,
     color: Color? = null,
+    title: String = stringResource(R.string.merge_conflict_label),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
@@ -51,7 +52,7 @@ fun ConflictContainer(
                     tint = MaterialTheme.colorScheme.onTertiaryContainer
                 )
                 Text(
-                    text = stringResource(R.string.merge_conflict_label),
+                    text = title,
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onTertiaryContainer
                 )

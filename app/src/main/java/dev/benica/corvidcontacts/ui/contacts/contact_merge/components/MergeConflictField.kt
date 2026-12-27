@@ -58,7 +58,8 @@ fun MergeConflictField(
                             sources?.let {
                                 Text(
                                     if (candidate == survivorValue) it.survivor else it.absorbed,
-                                    style = MaterialTheme.typography.labelMedium
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                             Text(

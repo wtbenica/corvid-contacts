@@ -2,6 +2,7 @@
 
 package dev.benica.corvidcontacts.ui.contacts.contact_merge
 
+import dev.benica.corvidcontacts.ui.contacts.contact_merge.components.ConflictContainer
 import dev.benica.corvidcontacts.ui.contacts.contact_merge.components.SourceLabels
 import dev.benica.corvidcontacts.ui.contacts.contact_merge.components.LocalSourceLabels
 import dev.benica.corvidcontacts.data.merge.DiffList
@@ -294,8 +295,12 @@ fun MergeReviewScreen(
             pendingFocusId = pendingFocusId,
             onFocusRequested = { pendingFocusId = it },
         ) { index, item, onDelete, onMoveUp, onMoveDown, requestFocus ->
-            Column {
-                entrySources[item.id]?.let { SourceTag(it) }
+            val source = entrySources[item.id]
+            if (source != null) {
+                ConflictContainer(color = currentBookColor, title = sourceName(source)) {
+                    itemContent(index, item, onDelete, onMoveUp, onMoveDown, requestFocus)
+                }
+            } else {
                 itemContent(index, item, onDelete, onMoveUp, onMoveDown, requestFocus)
             }
         }
@@ -814,14 +819,14 @@ fun MergeReviewScreen(
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     state.categories.forEach { category ->
+                                        val source = entrySources[category]
                                         InputChip(
-                                            selected = false,
+                                            selected = source != null,
                                             onClick = { },
                                             label = {
-                                                Column {
-                                                    entrySources[category]?.let { SourceTag(it) }
-                                                    Text(category)
-                                                }
+                                                Text(
+                                                    source?.let { "$category · ${sourceName(it)}" } ?: category
+                                                )
                                             },
                                             trailingIcon = {
                                                 CCIconButton(
@@ -906,18 +911,11 @@ fun MergeReviewScreen(
     }
 }
 
-/** Marks a list entry that only one side of a sync conflict has. */
 @Composable
-private fun SourceTag(side: ConflictSide) {
-    Text(
-        stringResource(
-            if (side == ConflictSide.DEVICE) R.string.sync_conflict_this_device
-            else R.string.sync_conflict_server
-        ),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.tertiary
-    )
-}
+private fun sourceName(side: ConflictSide): String = stringResource(
+    if (side == ConflictSide.DEVICE) R.string.sync_conflict_this_device
+    else R.string.sync_conflict_server
+)
 
 @ThemePreview
 @Composable
