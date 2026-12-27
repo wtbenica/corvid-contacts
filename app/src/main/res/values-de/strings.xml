@@ -522,4 +522,20 @@
     <string name="fill_in_address_message">Wähle den passenden Treffer für „%1$s“, um Straße, Ort, Bundesland und Postleitzahl zu ergänzen. Dabei wird die Adresse an deinen Dienst für die Adresssuche gesendet.</string>
     <string name="fill_in_address_searching">Suche nach Treffern …</string>
     <string name="fill_in_address_none">Keine Treffer gefunden. Die Adresse bleibt unverändert.</string>
+
+    <string name="snackbar_contact_saved_offline">Gespeichert. Wird synchronisiert, sobald du wieder online bist.</string>
+    <string name="snackbar_contact_save_conflict">Gespeichert, aber dieser Kontakt wurde auch an anderer Stelle geändert. Prüfe ihn bei den Synchronisierungskonflikten.</string>
+
+    <string name="sync_conflict_banner_title">Synchronisierungskonflikte zum Prüfen</string>
+    <plurals name="sync_conflict_banner_count">
+        <item quantity="one">%1$d Kontakt wurde auch an anderer Stelle geändert</item>
+        <item quantity="other">%1$d Kontakte wurden auch an anderer Stelle geändert</item>
+    </plurals>
+    <string name="sync_conflict_dialog_title">Synchronisierungskonflikt</string>
+    <string name="sync_conflict_dialog_message">„%1$s“ wurde hier und auf dem Server geändert. Deine Änderungen behalten oder stattdessen die Version des Servers verwenden?</string>
+    <string name="sync_conflict_dialog_message_deleted">„%1$s“ wurde hier geändert, aber auf dem Server gelöscht. Deine Änderungen behalten oder den Kontakt löschen?</string>
+    <string name="sync_conflict_keep_mine">Meine Änderungen behalten</string>
+    <string name="sync_conflict_use_server">Version des Servers verwenden</string>
+    <string name="sync_conflict_use_server_deleted">Stattdessen löschen</string>
+    <string name="sync_conflict_cancel">Später entscheiden</string>
 </resources>

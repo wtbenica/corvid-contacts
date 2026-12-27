@@ -250,7 +250,7 @@ class ContactsRepository(
                 credentials,
                 authRepository
             )
-            val conflictedIds = pushPendingContacts(
+            val unpushedIds = pushPendingContacts(
                 service,
                 credentials
             )
@@ -292,10 +292,9 @@ class ContactsRepository(
                                                 davContact.etag,
                                             )
 
-                                            // Just-detected conflict: the local edit is kept pending
-                                            // and already recorded in contact_conflicts - don't let
-                                            // this pull overwrite it.
-                                            if (entity.id in conflictedIds) return@forEach
+                                            // This device's edit hasn't reached the server yet, so
+                                            // don't let the pull overwrite it.
+                                            if (entity.id in unpushedIds) return@forEach
 
                                             var finalEntity = downloadPhotoIfNeeded(
                                                 entity,
@@ -359,7 +358,7 @@ class ContactsRepository(
                 }
             }
 
-            updateLocalDatabase(allEntitiesMap.values.toList(), conflictedIds)
+            updateLocalDatabase(allEntitiesMap.values.toList(), unpushedIds)
             SingleContactWidget.updateAll(context)
 
             Result.success(
@@ -728,31 +727,27 @@ class ContactsRepository(
             .go()
     }
 
-    /** Fetches the server's current copy of the contact at [path], e.g. to show as the other side of a conflict. */
+    /**
+     * The server's current copy of the contact at [path], to show as the other side of a conflict,
+     * or null if it has been deleted there.
+     *
+     * @throws IOException if the server's copy couldn't be fetched.
+     */
     private suspend fun fetchServerSnapshot(
         service: NextcloudService,
         path: String,
         bookHref: String?,
-    ): ContactEntity? = try {
+    ): ContactEntity? {
         val response = service.getContactByPath(path)
-        val vcardText = response.body()?.string()
-        if (!response.isSuccessful || vcardText == null) {
-            null
-        } else {
-            val vcard = Ezvcard.parse(vcardText).first()
-            val etag = response.headers()["ETag"]?.trim('"')
-            vcard?.let {
-                vCardMapper.mapVCardToEntity(
-                    it,
-                    normalizeHref(bookHref) ?: "",
-                    normalizeHref(path)!!,
-                    etag
-                )
-            }
-        }
-    } catch (e: Exception) {
-        Log.e(TAG, "Failed to fetch server snapshot for conflict: ${e.message}")
-        null
+        if (response.code() == 404) return null
+        val vcard = response.body()?.string()?.let { Ezvcard.parse(it).first() }
+        if (vcard == null) throw IOException("Couldn't fetch the server's copy: ${response.code()}")
+        return vCardMapper.mapVCardToEntity(
+            vcard,
+            normalizeHref(bookHref) ?: "",
+            normalizeHref(path)!!,
+            response.headers()["ETag"]
+        )
     }
 
     private suspend fun recordConflict(
@@ -813,7 +808,7 @@ class ContactsRepository(
 
             when {
                 response.isSuccessful -> {
-                    val newEtag = response.headers()["ETag"]?.trim('"')
+                    val newEtag = response.headers()["ETag"]
                     contactDao.insertContacts(
                         listOf(
                             finalContact.copy(
@@ -850,18 +845,15 @@ class ContactsRepository(
 
     /**
      * Pushes every locally-edited contact still waiting to reach the server (see
-     * [ContactEntity.pendingSync]). Returns the IDs of any that hit a conflict - the caller must
-     * keep those out of whatever it does with the contacts it just pulled from the server, so a
-     * stale pull doesn't clobber the still-unresolved local edit.
+     * [ContactEntity.pendingSync]). Returns the IDs of those still waiting afterwards, whether
+     * from a conflict or a failed push - the caller must keep them out of whatever it does with
+     * the contacts it just pulled from the server, so the pull doesn't clobber the local edit.
      */
     private suspend fun pushPendingContacts(
         service: NextcloudService,
         credentials: NextcloudCredentials,
     ): Set<String> {
-        val pending = contactDao.getPendingSyncContacts()
-        val conflicted = mutableSetOf<String>()
-
-        for (contact in pending) {
+        for (contact in contactDao.getPendingSyncContacts()) {
             if (contact.addressBookHref?.let { isLocalAddressBook(it) } == true) continue
 
             try {
@@ -879,7 +871,7 @@ class ContactsRepository(
 
                 when {
                     response.isSuccessful -> {
-                        val newEtag = response.headers()["ETag"]?.trim('"')
+                        val newEtag = response.headers()["ETag"]
                         contactDao.insertContacts(
                             listOf(
                                 contact.copy(
@@ -897,13 +889,11 @@ class ContactsRepository(
                             contact.id,
                             fetchServerSnapshot(service, fullPath, contact.addressBookHref)
                         )
-                        conflicted.add(contact.id)
                     }
 
                     contact.contactHref != null && response.code() == 404 -> {
                         // Deleted on the server while this device edited it offline.
                         recordConflict(contact.id, null)
-                        conflicted.add(contact.id)
                     }
 
                     else -> Log.e(
@@ -916,7 +906,7 @@ class ContactsRepository(
             }
         }
 
-        return conflicted
+        return contactDao.getPendingSyncContacts().map { it.id }.toSet()
     }
 
     /** Keeps [contactId]'s local edit and overwrites the server's copy with it unconditionally. */
@@ -939,7 +929,7 @@ class ContactsRepository(
             )
 
             if (response.isSuccessful) {
-                val newEtag = response.headers()["ETag"]?.trim('"')
+                val newEtag = response.headers()["ETag"]
                 contactDao.insertContacts(
                     listOf(
                         local.copy(

@@ -537,4 +537,21 @@
     <string name="fill_in_address_message">Elige la coincidencia de «%1$s» para completar calle, ciudad, estado y código postal. Esto envía la dirección a tu servicio de búsqueda de direcciones.</string>
     <string name="fill_in_address_searching">Buscando coincidencias…</string>
     <string name="fill_in_address_none">No se encontraron coincidencias. La dirección se queda como está.</string>
+
+    <string name="snackbar_contact_saved_offline">Guardado. Se sincronizará cuando vuelvas a tener conexión.</string>
+    <string name="snackbar_contact_save_conflict">Guardado, pero este contacto también se cambió en otro lugar. Revísalo en los conflictos de sincronización.</string>
+
+    <string name="sync_conflict_banner_title">Hay conflictos de sincronización por revisar</string>
+    <plurals name="sync_conflict_banner_count">
+        <item quantity="one">%1$d contacto también se cambió en otro lugar</item>
+        <item quantity="many">%1$d contactos también se cambiaron en otro lugar</item>
+        <item quantity="other">%1$d contactos también se cambiaron en otro lugar</item>
+    </plurals>
+    <string name="sync_conflict_dialog_title">Conflicto de sincronización</string>
+    <string name="sync_conflict_dialog_message">«%1$s» se cambió aquí y en el servidor. ¿Quieres conservar tus cambios o usar la versión del servidor?</string>
+    <string name="sync_conflict_dialog_message_deleted">«%1$s» se cambió aquí, pero se eliminó en el servidor. ¿Quieres conservar tus cambios o eliminarlo?</string>
+    <string name="sync_conflict_keep_mine">Conservar mis cambios</string>
+    <string name="sync_conflict_use_server">Usar la versión del servidor</string>
+    <string name="sync_conflict_use_server_deleted">Eliminarlo</string>
+    <string name="sync_conflict_cancel">Decidir más tarde</string>
 </resources>

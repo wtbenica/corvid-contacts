@@ -29,6 +29,7 @@ class ContactsRepositoryServerTest : RepositoryTestBase() {
     private val bookHref = "${homeSetHref}contacts/"
 
     private var putStatus = 201
+    private var putEtag: String? = null
     private var deleteStatus = 204
     private var proppatchStatus = 207
     private var mkcolStatuses = ArrayDeque(listOf(201))
@@ -48,6 +49,7 @@ class ContactsRepositoryServerTest : RepositoryTestBase() {
                 val body = request.body.clone().readUtf8()
                 return when (request.method) {
                     "PUT" -> MockResponse().setResponseCode(putStatus)
+                        .apply { putEtag?.let { setHeader("ETag", it) } }
                     "GET" -> MockResponse().setResponseCode(getStatus).setBody(getBody)
                     "DELETE" -> MockResponse().setResponseCode(deleteStatus)
                     "PROPPATCH" -> MockResponse().setResponseCode(proppatchStatus)
@@ -449,5 +451,66 @@ class ContactsRepositoryServerTest : RepositoryTestBase() {
         assertEquals("My Edit", saved?.displayName)
         assertTrue(saved?.pendingSync == true)
         assertEquals(1, runBlocking { repository.conflicts.first() }.size)
+    }
+
+    @Test
+    fun `a queued edit the server rejects is not overwritten by the pull`() {
+        seedBooks(book(bookHref))
+        seedContacts(
+            contact("c1", bookHref, "My Edit").copy(
+                contactHref = "${bookHref}c1.vcf",
+                etag = "\"etag-1\"",
+                pendingSync = true,
+            )
+        )
+        putStatus = 500
+        reportXml = contactsReportResponse(
+            href = "${bookHref}c1.vcf",
+            etag = "\"etag-1\"",
+            vcard = "BEGIN:VCARD\nVERSION:4.0\nUID:c1\nFN:Server's Copy\nEND:VCARD",
+        )
+
+        runBlocking { repository.syncContacts() }
+
+        assertEquals("My Edit", contactInRoom("c1")?.displayName)
+        assertTrue(contactInRoom("c1")?.pendingSync == true)
+    }
+
+    @Test
+    fun `a contact created offline survives a sync that can't push it`() {
+        seedBooks(book(bookHref))
+        seedContacts(contact("c2", bookHref, "New Person").copy(pendingSync = true))
+        putStatus = 500
+
+        runBlocking { repository.syncContacts() }
+
+        assertEquals("New Person", contactInRoom("c2")?.displayName)
+    }
+
+    @Test
+    fun `a conflict whose server copy can't be fetched is not treated as a deletion`() {
+        seedBooks(book(bookHref))
+        seedContacts(contact("c1", bookHref, "Ada Lovelace").copy(contactHref = "${bookHref}c1.vcf", etag = "\"etag-1\""))
+        putStatus = 412
+        getStatus = 500
+
+        val result = runBlocking { repository.saveContact(contactInRoom("c1")!!.copy(displayName = "My Edit")) }
+
+        assertEquals(SaveOutcome.QueuedOffline, result.getOrNull())
+        assertTrue(runBlocking { repository.conflicts.first() }.isEmpty())
+        assertTrue(contactInRoom("c1")?.pendingSync == true)
+    }
+
+    @Test
+    fun `a second edit sends the ETag from the first save with its quotes`() {
+        seedBooks(book(bookHref))
+        seedContacts(contact("c1", bookHref, "Ada Lovelace").copy(contactHref = "${bookHref}c1.vcf", etag = "\"etag-1\""))
+        putStatus = 204
+        putEtag = "\"etag-2\""
+        runBlocking { repository.saveContact(contactInRoom("c1")!!.copy(displayName = "Ada")) }
+
+        runBlocking { repository.saveContact(contactInRoom("c1")!!.copy(displayName = "Ada L.")) }
+
+        assertEquals("\"etag-2\"", requestsOf("PUT").last().headers["If-Match"])
     }
 }

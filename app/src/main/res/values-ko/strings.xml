@@ -508,4 +508,19 @@
     <string name="fill_in_address_message">\"%1$s\"에 맞는 항목을 선택하면 도로명, 도시, 주/도, 우편번호가 채워집니다. 이 주소는 주소 검색 서비스로 전송됩니다.</string>
     <string name="fill_in_address_searching">일치하는 항목을 찾는 중…</string>
     <string name="fill_in_address_none">일치하는 항목이 없습니다. 주소는 그대로 유지됩니다.</string>
+
+    <string name="snackbar_contact_saved_offline">저장했습니다. 다시 온라인 상태가 되면 동기화됩니다.</string>
+    <string name="snackbar_contact_save_conflict">저장했지만 이 연락처는 다른 곳에서도 변경되었습니다. 동기화 충돌에서 확인하세요.</string>
+
+    <string name="sync_conflict_banner_title">확인이 필요한 동기화 충돌</string>
+    <plurals name="sync_conflict_banner_count">
+        <item quantity="other">연락처 %1$d개가 다른 곳에서도 변경되었습니다</item>
+    </plurals>
+    <string name="sync_conflict_dialog_title">동기화 충돌</string>
+    <string name="sync_conflict_dialog_message">‘%1$s’ 연락처가 이 기기와 서버에서 모두 변경되었습니다. 내 변경 사항을 유지할까요, 서버 버전을 사용할까요?</string>
+    <string name="sync_conflict_dialog_message_deleted">‘%1$s’ 연락처가 이 기기에서 변경되었지만 서버에서는 삭제되었습니다. 내 변경 사항을 유지할까요, 삭제할까요?</string>
+    <string name="sync_conflict_keep_mine">내 변경 사항 유지</string>
+    <string name="sync_conflict_use_server">서버 버전 사용</string>
+    <string name="sync_conflict_use_server_deleted">삭제</string>
+    <string name="sync_conflict_cancel">나중에 결정</string>
 </resources>

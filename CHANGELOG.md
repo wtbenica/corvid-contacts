@@ -5,6 +5,13 @@
 All notable changes to Corvid Contacts are listed here, newest first. The short "What's new" text on
 Google Play is a summary of the user-visible items below.
 
+## 1.0.7 (unreleased)
+
+### Added
+
+- Edit contacts while the server can't be reached; changes sync later.
+- Choose which version to keep when a contact was also changed on the server.
+
 ## 1.0.6
 
 ### Fixed

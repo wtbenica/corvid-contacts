@@ -522,4 +522,20 @@
     <string name="fill_in_address_message">Kies de overeenkomst voor \"%1$s\" om straat, plaats, provincie en postcode aan te vullen. Hierbij wordt het adres naar je adreszoekservice gestuurd.</string>
     <string name="fill_in_address_searching">Zoeken naar overeenkomsten…</string>
     <string name="fill_in_address_none">Geen overeenkomsten gevonden. Het adres blijft zoals het is.</string>
+
+    <string name="snackbar_contact_saved_offline">Opgeslagen. Wordt gesynchroniseerd zodra je weer online bent.</string>
+    <string name="snackbar_contact_save_conflict">Opgeslagen, maar dit contact is ook ergens anders gewijzigd. Bekijk het bij de synchronisatieconflicten.</string>
+
+    <string name="sync_conflict_banner_title">Synchronisatieconflicten om te bekijken</string>
+    <plurals name="sync_conflict_banner_count">
+        <item quantity="one">%1$d contact is ook ergens anders gewijzigd</item>
+        <item quantity="other">%1$d contacten zijn ook ergens anders gewijzigd</item>
+    </plurals>
+    <string name="sync_conflict_dialog_title">Synchronisatieconflict</string>
+    <string name="sync_conflict_dialog_message">‘%1$s’ is hier en op de server gewijzigd. Je wijzigingen behouden of de versie van de server gebruiken?</string>
+    <string name="sync_conflict_dialog_message_deleted">‘%1$s’ is hier gewijzigd, maar op de server verwijderd. Je wijzigingen behouden of het contact verwijderen?</string>
+    <string name="sync_conflict_keep_mine">Mijn wijzigingen behouden</string>
+    <string name="sync_conflict_use_server">Versie van de server gebruiken</string>
+    <string name="sync_conflict_use_server_deleted">Toch verwijderen</string>
+    <string name="sync_conflict_cancel">Later beslissen</string>
 </resources>
