@@ -15,6 +15,7 @@ Google Play is a summary of the user-visible items below.
 ### Fixed
 
 - Fix save messages not appearing on phones.
+- Fix "No contact selected" flashing after deleting a contact.
 - Fix contacts moved off the server while offline coming back.
 - Keep "my card" set when it is merged into another contact.
 - Show messages at the bottom of the screen.

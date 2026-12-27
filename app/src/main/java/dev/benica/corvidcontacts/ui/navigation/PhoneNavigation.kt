@@ -16,6 +16,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -311,9 +313,12 @@ fun PhoneNavigation(
                 val allContacts: List<ContactWithAddressBook> =
                     (uiState as? ContactsUiState.Success)?.contacts ?: emptyList()
                 // Use direct Room lookup to ensure the contact is shown regardless of list filters.
-                val contactWithBook by remember(key.contactId) {
+                val storedContact by remember(key.contactId) {
                     contactsRepository.observeContactById(key.contactId)
                 }.collectAsState(initial = allContacts.find { it.contact.id == key.contactId })
+                // Deleting empties the lookup before this screen has left.
+                var deletedContact by remember { mutableStateOf<ContactWithAddressBook?>(null) }
+                val contactWithBook = storedContact ?: deletedContact
                 val contact = contactWithBook?.contact
 
                 val isFavorite = contact?.let {
@@ -342,6 +347,7 @@ fun PhoneNavigation(
                     onBack = { if (backStack.size > 1) backStack.removeAt(backStack.size - 1) },
                     onEdit = { backStack.add(Destination.ContactEdit(it.id)) },
                     onDelete = {
+                        deletedContact = contactWithBook
                         val success = contactsViewModel.deleteContact(it)
                         if (success && backStack.size > 1) backStack.removeAt(backStack.size - 1)
                         success
