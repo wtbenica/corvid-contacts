@@ -623,8 +623,15 @@ class ContactsViewModel(
             }
         }
 
-        val result = repository.saveContact(contactToSave)
-        return if (result.isSuccess) {
+        return reportSave(repository.saveContact(contactToSave))
+    }
+
+    /** Saves the user's resolution of a sync conflict. */
+    suspend fun resolveConflict(merged: ContactEntity): Boolean =
+        reportSave(repository.resolveConflict(merged))
+
+    private suspend fun reportSave(result: Result<SaveOutcome>): Boolean =
+        if (result.isSuccess) {
             val message = when (result.getOrNull()) {
                 SaveOutcome.QueuedOffline -> ContactsEvent.ContactsMessage.ContactSavedOffline
                 SaveOutcome.Conflict -> ContactsEvent.ContactsMessage.ContactSaveConflict
@@ -636,7 +643,6 @@ class ContactsViewModel(
             surfaceError(R.string.edit_error_save_failed)
             false
         }
-    }
 
     /** Local edits whose push to the server was rejected because its copy had moved on, for the
      *  list screen to surface and let the user resolve. */
@@ -656,10 +662,10 @@ class ContactsViewModel(
         }
     }
 
-    /** Discards [contactId]'s local edit in favor of the server's copy. */
-    fun resolveConflictKeepServer(contactId: ContactId) {
+    /** Deletes [contactId] here too, after it was deleted on the server. */
+    fun resolveConflictAcceptDeletion(contactId: ContactId) {
         viewModelScope.launch {
-            if (repository.resolveConflictKeepServer(contactId).isFailure) {
+            if (repository.resolveConflictAcceptDeletion(contactId).isFailure) {
                 surfaceError(R.string.common_error_unknown)
             }
         }

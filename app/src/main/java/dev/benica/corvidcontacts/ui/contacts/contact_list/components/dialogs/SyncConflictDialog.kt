@@ -23,14 +23,16 @@ import dev.benica.corvidcontacts.ui.contacts.common_ui.CCAlertDialog
 import dev.benica.corvidcontacts.ui.contacts.common_ui.CCTextButton
 
 /**
- * Shows the first of [conflicts] (one at a time - resolving it reveals the next, if any) and lets
- * the user pick which version to keep. Shows nothing when [conflicts] is empty.
+ * Announces the first of [conflicts] (one at a time - resolving it reveals the next, if any). A
+ * contact changed on both sides is reviewed field by field; one deleted on the server only needs a
+ * yes or no. Shows nothing when [conflicts] is empty.
  */
 @Composable
 fun SyncConflictDialog(
     conflicts: List<ContactConflict>,
+    onReview: (contactId: String) -> Unit,
     onKeepMine: (contactId: String) -> Unit,
-    onUseServerVersion: (contactId: String) -> Unit,
+    onDelete: (contactId: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val conflict = conflicts.firstOrNull() ?: return
@@ -40,8 +42,8 @@ fun SyncConflictDialog(
     CCAlertDialog(
         onDismissRequest = onDismiss,
         title = R.string.sync_conflict_dialog_title,
-        confirmButton = R.string.sync_conflict_keep_mine,
-        onConfirm = { onKeepMine(conflict.local.id) },
+        confirmButton = if (deleted) R.string.sync_conflict_keep_mine else R.string.sync_conflict_review,
+        onConfirm = { if (deleted) onKeepMine(conflict.local.id) else onReview(conflict.local.id) },
         dismissButton = R.string.sync_conflict_cancel,
     ) {
         Column(modifier = Modifier.padding(4.dp)) {
@@ -52,32 +54,41 @@ fun SyncConflictDialog(
                     name
                 )
             )
-            CCTextButton(
-                text = if (deleted) R.string.sync_conflict_use_server_deleted else R.string.sync_conflict_use_server,
-                onClick = { onUseServerVersion(conflict.local.id) },
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (deleted) {
+                CCTextButton(
+                    text = R.string.sync_conflict_use_server_deleted,
+                    onClick = { onDelete(conflict.local.id) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }
 
 /**
- * Surfaces [ContactsViewModel.conflicts] as a [SyncConflictDialog], one at a time. Dismissing it
- * ("Decide later") hides it only until the next new conflict arrives or the current one is
- * resolved, at which point it's shown again - conflicts aren't lost, just deferred.
+ * Surfaces [ContactsViewModel.conflicts] as a [SyncConflictDialog] while [visible]. "Decide later"
+ * hides it until a sync or save finds the conflict again.
  */
 @Composable
-fun SyncConflictHost(viewModel: ContactsViewModel) {
+fun SyncConflictHost(
+    viewModel: ContactsViewModel,
+    visible: Boolean,
+    onReview: (contactId: String) -> Unit,
+) {
     val conflicts by viewModel.conflicts.collectAsState()
     var dismissed by remember { mutableStateOf(false) }
 
-    LaunchedEffect(conflicts.firstOrNull()?.local?.id) { dismissed = false }
+    LaunchedEffect(conflicts.firstOrNull()?.let { it.local.id to it.detectedAt }) { dismissed = false }
 
-    if (!dismissed) {
+    if (visible && !dismissed) {
         SyncConflictDialog(
             conflicts = conflicts,
+            onReview = {
+                dismissed = true
+                onReview(it)
+            },
             onKeepMine = viewModel::resolveConflictKeepMine,
-            onUseServerVersion = viewModel::resolveConflictKeepServer,
+            onDelete = viewModel::resolveConflictAcceptDeletion,
             onDismiss = { dismissed = true },
         )
     }

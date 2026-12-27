@@ -285,16 +285,16 @@ class ContactsRepository(
                                         .parse(davContact.vcardData)
                                         .all()
                                         .forEach { vcard ->
+                                            // This device's edit hasn't reached the server yet, so
+                                            // don't let the pull overwrite it or its photo.
+                                            if (vcard.uid?.value?.removePrefix("urn:uuid:") in unpushedIds) return@forEach
+
                                             val entity = vCardMapper.mapVCardToEntity(
                                                 vcard,
                                                 normalizeHref(href)!!,
                                                 normalizeHref(davContact.href)!!,
                                                 davContact.etag,
                                             )
-
-                                            // This device's edit hasn't reached the server yet, so
-                                            // don't let the pull overwrite it.
-                                            if (entity.id in unpushedIds) return@forEach
 
                                             var finalEntity = downloadPhotoIfNeeded(
                                                 entity,
@@ -736,18 +736,26 @@ class ContactsRepository(
     private suspend fun fetchServerSnapshot(
         service: NextcloudService,
         path: String,
-        bookHref: String?,
+        local: ContactEntity,
     ): ContactEntity? {
         val response = service.getContactByPath(path)
         if (response.code() == 404) return null
         val vcard = response.body()?.string()?.let { Ezvcard.parse(it).first() }
         if (vcard == null) throw IOException("Couldn't fetch the server's copy: ${response.code()}")
-        return vCardMapper.mapVCardToEntity(
+        val snapshot = vCardMapper.mapVCardToEntity(
             vcard,
-            normalizeHref(bookHref) ?: "",
+            normalizeHref(local.addressBookHref) ?: "",
             normalizeHref(path)!!,
-            response.headers()["ETag"]
+            response.headers()["ETag"],
+            photoFileId = serverPhotoId(local.id),
         )
+
+        // An unchanged photo shouldn't be offered as a choice.
+        val localPhoto = photoManager.getPhotoFile(local.id)
+        val serverPhoto = photoManager.getPhotoFile(serverPhotoId(local.id))
+        val samePhoto = local.hasPhoto && snapshot.photoUrl?.contains(serverPhoto.name) == true &&
+                localPhoto.exists() && localPhoto.readBytes().contentEquals(serverPhoto.readBytes())
+        return if (samePhoto) snapshot.copy(photoUrl = local.photoUrl) else snapshot
     }
 
     private suspend fun recordConflict(
@@ -827,7 +835,7 @@ class ContactsRepository(
                     contactDao.insertContacts(listOf(finalContact.copy(pendingSync = true)))
                     recordConflict(
                         finalContact.id,
-                        fetchServerSnapshot(service, fullPath, finalContact.addressBookHref)
+                        fetchServerSnapshot(service, fullPath, finalContact)
                     )
                     Result.success(SaveOutcome.Conflict)
                 }
@@ -859,6 +867,7 @@ class ContactsRepository(
         for (contact in contactDao.getPendingSyncContacts()) {
             if (contact.addressBookHref?.let { isLocalAddressBook(it) } == true) continue
 
+            var serverReached = false
             try {
                 val fullPath = resolveContactPath(contact, credentials)
                 val vcardString = buildVCardString(contact)
@@ -871,6 +880,8 @@ class ContactsRepository(
                     vcardString.toRequestBody("text/vcard".toMediaType()),
                     ifMatch
                 )
+                if (response.code() in 502..504) throw IOException("Server returned ${response.code()}")
+                serverReached = true
 
                 when {
                     response.isSuccessful -> {
@@ -890,7 +901,7 @@ class ContactsRepository(
                     response.code() == 412 -> {
                         recordConflict(
                             contact.id,
-                            fetchServerSnapshot(service, fullPath, contact.addressBookHref)
+                            fetchServerSnapshot(service, fullPath, contact)
                         )
                     }
 
@@ -905,6 +916,8 @@ class ContactsRepository(
                     )
                 }
             } catch (e: Exception) {
+                // End the sync now instead of waiting out a timeout for every queued contact.
+                if (e is IOException && !serverReached) throw e
                 Log.e(TAG, "Failed to push pending contact ${contact.id}: ${e.message}")
             }
         }
@@ -953,20 +966,36 @@ class ContactsRepository(
         }
     }
 
-    /** Discards [contactId]'s local edit in favor of the server's copy (or, if it was deleted there, deletes it locally too). */
-    suspend fun resolveConflictKeepServer(contactId: String): Result<Unit> = syncMutex.withLock {
-        val conflict = contactConflictDao.getByContactId(contactId)
+    /**
+     * Saves [merged], the user's choice between their edit and the server's copy, as an edit of the
+     * server's copy. If the server has changed yet again, that is a new conflict.
+     */
+    suspend fun resolveConflict(merged: ContactEntity): Result<SaveOutcome> {
+        val snapshot = contactConflictDao
+            .getByContactId(merged.id)
+            ?.serverSnapshotJson
+            ?.let { contactEntityAdapter.fromJson(it) }
             ?: return Result.failure(Exception("No conflict for this contact"))
 
-        return try {
-            if (conflict.serverSnapshotJson == null) {
-                contactDao.getContactById(contactId)?.contact?.let { contactDao.deleteContact(it) }
+        val serverPhoto = photoManager.getPhotoFile(serverPhotoId(merged.id)).name
+        val photoUrl =
+            if (merged.photoUrl?.contains(serverPhoto) == true) {
+                photoManager.copyContactPhoto(serverPhotoId(merged.id), merged.id)
             } else {
-                val serverEntity = contactEntityAdapter
-                    .fromJson(conflict.serverSnapshotJson)
-                    ?.copy(pendingSync = false)
-                if (serverEntity != null) contactDao.insertContacts(listOf(serverEntity))
+                merged.photoUrl
             }
+
+        val result = saveContact(merged.copy(etag = snapshot.etag, photoUrl = photoUrl))
+        if (result.getOrNull() == SaveOutcome.QueuedOffline) {
+            contactConflictDao.deleteByContactId(merged.id)
+        }
+        return result
+    }
+
+    /** Deletes this device's copy of a contact that was deleted on the server. */
+    suspend fun resolveConflictAcceptDeletion(contactId: String): Result<Unit> = syncMutex.withLock {
+        return try {
+            contactDao.getContactById(contactId)?.contact?.let { contactDao.deleteContact(it) }
             contactConflictDao.deleteByContactId(contactId)
             SingleContactWidget.updateAll(context)
             Result.success(Unit)
@@ -974,6 +1003,8 @@ class ContactsRepository(
             Result.failure(e)
         }
     }
+
+    private fun serverPhotoId(contactId: String) = "$contactId-server"
 
     /** Exports all contacts as a VCard string. */
     suspend fun exportAllContacts(): String {

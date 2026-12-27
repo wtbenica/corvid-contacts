@@ -52,6 +52,7 @@ class VCardMapper(private val photoManager: PhotoManager) {
         bookHref: String,
         contactHref: String,
         etag: String?,
+        photoFileId: String? = null,
     ): ContactEntity {
         val id = (vcard.uid?.value ?: UUID
             .randomUUID()
@@ -115,7 +116,7 @@ class VCardMapper(private val photoManager: PhotoManager) {
             ?.let { photo ->
                 photo.data?.let { data ->
                     photoManager.savePhotoToFile(
-                        id,
+                        photoFileId ?: id,
                         data
                     )
                 } ?: photo.url?.trim()

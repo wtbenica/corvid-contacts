@@ -268,24 +268,32 @@ internal fun MergeReviewContent(
     val absorbed by remember(key.absorbedContactId) {
         contactsRepository.observeContactById(key.absorbedContactId)
     }.collectAsState(initial = allContacts.find { it.contact.id == key.absorbedContactId })
+    val conflicts by contactsViewModel.conflicts.collectAsState()
 
     val survivorNonNull = survivor
-    val absorbedNonNull = absorbed
+    val absorbedNonNull =
+        if (key.isSyncConflict) {
+            conflicts
+                .find { it.local.id == key.survivorContactId }
+                ?.serverSnapshot
+                ?.let { ContactWithAddressBook(it, survivorNonNull?.addressBook) }
+        } else absorbed
     if (survivorNonNull != null && absorbedNonNull != null) {
         val alwaysAddCountryCode by contactsViewModel.alwaysAddCountryCode.collectAsState()
         MergeReviewScreen(
             survivor = survivorNonNull,
             absorbed = absorbedNonNull,
             onConfirm = { merged, absorbedContact, useAbsorbedPhoto ->
-                val success = contactsViewModel.mergeContacts(
-                    merged,
-                    absorbedContact,
-                    useAbsorbedPhoto
-                )
+                val success =
+                    if (key.isSyncConflict) contactsViewModel.resolveConflict(merged)
+                    else contactsViewModel.mergeContacts(merged, absorbedContact, useAbsorbedPhoto)
                 if (success) {
                     contactsViewModel.stopPickingMergeTarget()
                     backStack.removeAt(backStack.size - 1)
-                    backStack.add(Destination.ContactDetail(merged.id))
+                    val top = backStack.lastOrNull()
+                    if (top !is Destination.ContactDetail || top.contactId != merged.id) {
+                        backStack.add(Destination.ContactDetail(merged.id))
+                    }
                 }
                 success
             },
@@ -295,6 +303,7 @@ internal fun MergeReviewContent(
             },
             geocoderRepository = geocoderRepository,
             includeCountryCode = alwaysAddCountryCode,
+            isSyncConflict = key.isSyncConflict,
             allContacts = allContacts,
             allGroups = allGroups,
             addressBooks = addressBooks,

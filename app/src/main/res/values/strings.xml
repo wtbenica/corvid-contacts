@@ -538,17 +538,13 @@
     <string name="fill_in_address_none">No matches found. The address stays as it is.</string>
 
     <!-- Sync Conflicts -->
-    <string name="sync_conflict_banner_title">Sync conflicts need your review</string>
-    <plurals name="sync_conflict_banner_count">
-        <item quantity="one">%1$d contact was also changed elsewhere</item>
-        <item quantity="other">%1$d contacts were also changed elsewhere</item>
-    </plurals>
     <string name="sync_conflict_dialog_title">Sync conflict</string>
-    <string name="sync_conflict_dialog_message">\"%1$s\" was changed here and on the server. Keep your changes, or use the server\'s version instead?</string>
+    <string name="sync_conflict_dialog_message">“%1$s” was changed here and on the server. Review both versions and choose what to keep.</string>
     <string name="sync_conflict_dialog_message_deleted">\"%1$s\" was changed here, but deleted on the server. Keep your changes, or let the deletion go through?</string>
     <string name="sync_conflict_keep_mine">Keep my changes</string>
-    <string name="sync_conflict_use_server">Use the server\'s version instead</string>
     <string name="sync_conflict_use_server_deleted">Delete it instead</string>
     <string name="sync_conflict_cancel">Decide later</string>
+    <string name="sync_conflict_review">Review</string>
+    <string name="sync_conflict_review_note">Fields that differ start with this device\’s value. Choose the server\’s value where you want it. Lists, such as phone numbers, include entries from both, so remove any you don\’t want.</string>
 </resources>
 

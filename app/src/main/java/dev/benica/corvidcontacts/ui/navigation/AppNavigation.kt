@@ -2,6 +2,12 @@
 
 package dev.benica.corvidcontacts.ui.navigation
 
+import dev.benica.corvidcontacts.ui.contacts.contact_list.components.dialogs.SyncConflictHost
+import dev.benica.corvidcontacts.ui.contacts.common_ui.ContactsSnackbarHost
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.ViewModel
@@ -92,26 +98,41 @@ fun AppNavigation(
             current is Destination.About ||
             current is Destination.Licenses
 
-    if (wideScreen && isMainAppDestination) {
-        TabletNavigation(
-            backStack = backStack,
-            contactsViewModel = contactsViewModel,
-            authRepository = authRepository,
-            contactsRepository = contactsRepository,
-            settingsRepository = settingsRepository,
-            geocoderRepository = geocoderRepository,
-            pickType = pickType,
-        )
-    } else {
-        PhoneNavigation(
-            backStack = backStack,
-            contactsViewModel = contactsViewModel,
-            authRepository = authRepository,
-            contactsRepository = contactsRepository,
-            settingsRepository = settingsRepository,
-            geocoderRepository = geocoderRepository,
-            onContinueLocally = onContinueLocally,
-            pickType = pickType,
+    Box(Modifier.fillMaxSize()) {
+        if (wideScreen && isMainAppDestination) {
+            TabletNavigation(
+                backStack = backStack,
+                contactsViewModel = contactsViewModel,
+                authRepository = authRepository,
+                contactsRepository = contactsRepository,
+                settingsRepository = settingsRepository,
+                geocoderRepository = geocoderRepository,
+                pickType = pickType,
+            )
+        } else {
+            PhoneNavigation(
+                backStack = backStack,
+                contactsViewModel = contactsViewModel,
+                authRepository = authRepository,
+                contactsRepository = contactsRepository,
+                settingsRepository = settingsRepository,
+                geocoderRepository = geocoderRepository,
+                onContinueLocally = onContinueLocally,
+                pickType = pickType,
+            )
+        }
+
+        ContactsSnackbarHost(
+            events = contactsViewModel.events,
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
+
+    SyncConflictHost(
+        viewModel = contactsViewModel,
+        visible = current is Destination.ContactList || current is Destination.ContactDetail,
+        onReview = { contactId ->
+            backStack.add(Destination.MergeReview(contactId, contactId, isSyncConflict = true))
+        },
+    )
 }

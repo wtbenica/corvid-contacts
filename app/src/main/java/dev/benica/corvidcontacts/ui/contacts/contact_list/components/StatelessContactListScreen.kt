@@ -27,9 +27,6 @@ import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -44,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -53,7 +49,6 @@ import dev.benica.corvidcontacts.data.local.AddressBookEntity
 import dev.benica.corvidcontacts.data.repository.ContactsRepository
 import dev.benica.corvidcontacts.extensions.background
 import dev.benica.corvidcontacts.ui.contacts.ContactColors
-import dev.benica.corvidcontacts.ui.contacts.ContactsEvent
 import dev.benica.corvidcontacts.ui.contacts.ContactsUiState
 import dev.benica.corvidcontacts.ui.contacts.common_ui.CCAlertDialog
 import dev.benica.corvidcontacts.ui.contacts.common_ui.CCButton
@@ -67,7 +62,6 @@ import dev.benica.corvidcontacts.ui.contacts.contact_list.ContactListUiStateData
 import dev.benica.corvidcontacts.ui.contacts.contact_list.PickerMode
 import dev.benica.corvidcontacts.ui.theme.Dimens
 import dev.benica.corvidcontacts.utils.shareVCard
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
@@ -80,7 +74,6 @@ import kotlinx.coroutines.launch
  * @param actions Callbacks for user interactions.
  * @param addressBooks A [StateFlow] of currently-visible address books, used for filtering.
  * @param allManageableAddressBooks A [StateFlow] of every address book regardless of visibility.
- * @param events Flow of asynchronous events like errors or repair notifications.
  * @param modifier Modifier for the root layout.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -90,7 +83,6 @@ fun StatelessContactListScreen(
     actions: ContactListActions,
     addressBooks: StateFlow<List<AddressBookEntity>>,
     allManageableAddressBooks: StateFlow<List<AddressBookEntity>>,
-    events: SharedFlow<ContactsEvent>,
     modifier: Modifier = Modifier,
     isPane: Boolean = false,
     showScaffold: Boolean = true,
@@ -100,7 +92,6 @@ fun StatelessContactListScreen(
     var showGroupDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showDeleteLocalDataConfirm by remember { mutableStateOf(false) }
-    val snackbarHostState = remember { SnackbarHostState() }
     val filterSheetState = rememberModalBottomSheetState()
     var showFilterSheet by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -117,101 +108,6 @@ fun StatelessContactListScreen(
                     ?.use { outputStream ->
                         outputStream.write(data.toByteArray())
                     }
-            }
-        }
-    }
-
-    val resources = LocalResources.current
-
-    LaunchedEffect(events) {
-        events.collect { event ->
-            when (event) {
-                is ContactsEvent.Error -> {
-                    val message = if (event.formatArgs != null) {
-                        resources.getString(
-                            event.resId,
-                            event.formatArgs
-                        )
-                    } else {
-                        resources.getString(event.resId)
-                    }
-                    snackbarHostState.showSnackbar(message)
-                }
-
-                is ContactsEvent.RepairPerformed -> {
-                    val parts = buildList {
-                        if (event.stats.photoCount > 0) add("${event.stats.photoCount} photo(s)")
-                        if (event.stats.phoneCount > 0) add("${event.stats.phoneCount} phone(s)")
-                    }
-
-                    val message = resources
-                        .getString(R.string.list_repair_notification)
-                        .format(parts.joinToString(", "))
-                    snackbarHostState.showSnackbar(
-                        message = message,
-                        duration = SnackbarDuration.Long
-                    )
-                }
-
-                is ContactsEvent.Message -> {
-                    val message = when (val m = event.message) {
-                        is ContactsEvent.ContactsMessage.ContactsArchived -> {
-                            resources.getQuantityString(
-                                R.plurals.snackbar_contacts_archived,
-                                m.count,
-                                m.count
-                            )
-                        }
-
-                        is ContactsEvent.ContactsMessage.ContactsUnarchived -> {
-                            resources.getQuantityString(
-                                R.plurals.snackbar_contacts_unarchived,
-                                m.count,
-                                m.count
-                            )
-                        }
-
-                        is ContactsEvent.ContactsMessage.ContactsDeleted -> {
-                            resources.getQuantityString(
-                                R.plurals.snackbar_contacts_deleted,
-                                m.count,
-                                m.count
-                            )
-                        }
-
-                        is ContactsEvent.ContactsMessage.ContactsMoved -> {
-                            resources.getQuantityString(
-                                R.plurals.snackbar_contacts_moved,
-                                m.count,
-                                m.count
-                            )
-                        }
-
-                        is ContactsEvent.ContactsMessage.ContactsAddedToGroup -> {
-                            resources.getQuantityString(
-                                R.plurals.snackbar_contacts_added_to_group,
-                                m.count,
-                                m.count,
-                                m.groupName
-                            )
-                        }
-
-                        is ContactsEvent.ContactsMessage.ContactsRemovedFromGroup -> {
-                            resources.getQuantityString(
-                                R.plurals.snackbar_contacts_removed_from_group,
-                                m.count,
-                                m.count,
-                                m.groupName
-                            )
-                        }
-
-                        ContactsEvent.ContactsMessage.ContactSaved -> resources.getString(R.string.snackbar_contact_saved)
-                        ContactsEvent.ContactsMessage.ContactSavedOffline -> resources.getString(R.string.snackbar_contact_saved_offline)
-                        ContactsEvent.ContactsMessage.ContactSaveConflict -> resources.getString(R.string.snackbar_contact_save_conflict)
-                        ContactsEvent.ContactsMessage.ContactsMerged -> resources.getString(R.string.snackbar_contact_merged)
-                    }
-                    snackbarHostState.showSnackbar(message)
-                }
             }
         }
     }
@@ -598,7 +494,6 @@ fun StatelessContactListScreen(
                     }
                 }
             },
-            snackbarHost = { SnackbarHost(snackbarHostState) },
             onFabClick = if (!isSelectionMode && state.pickerMode == PickerMode.NONE)
                 actions.onAddContact else null,
             fabContent = {

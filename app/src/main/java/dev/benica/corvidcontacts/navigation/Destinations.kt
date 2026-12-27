@@ -50,6 +50,8 @@ sealed interface Destination : NavKey {
     data class MergeReview(
         val survivorContactId: String,
         val absorbedContactId: String,
+        /** Both IDs name one contact: its local edit is reviewed against the server's copy. */
+        val isSyncConflict: Boolean = false,
     ) : Destination
 
     @Serializable

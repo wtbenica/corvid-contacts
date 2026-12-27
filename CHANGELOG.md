@@ -10,7 +10,12 @@ Google Play is a summary of the user-visible items below.
 ### Added
 
 - Edit contacts while the server can't be reached; changes sync later.
-- Choose which version to keep when a contact was also changed on the server.
+- Compare versions and choose what to keep when a contact was also changed on the server.
+
+### Fixed
+
+- Fix save messages not appearing on phones.
+- Show messages at the bottom of the screen.
 
 ## 1.0.6
 

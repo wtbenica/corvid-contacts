@@ -541,17 +541,12 @@
     <string name="snackbar_contact_saved_offline">Enregistré. La synchronisation aura lieu quand vous serez de nouveau en ligne.</string>
     <string name="snackbar_contact_save_conflict">Enregistré, mais ce contact a aussi été modifié ailleurs. Vérifiez-le dans les conflits de synchronisation.</string>
 
-    <string name="sync_conflict_banner_title">Conflits de synchronisation à vérifier</string>
-    <plurals name="sync_conflict_banner_count">
-        <item quantity="one">%1$d contact a aussi été modifié ailleurs</item>
-        <item quantity="many">%1$d contacts ont aussi été modifiés ailleurs</item>
-        <item quantity="other">%1$d contacts ont aussi été modifiés ailleurs</item>
-    </plurals>
     <string name="sync_conflict_dialog_title">Conflit de synchronisation</string>
-    <string name="sync_conflict_dialog_message">« %1$s » a été modifié ici et sur le serveur. Conserver vos modifications ou utiliser plutôt la version du serveur ?</string>
+    <string name="sync_conflict_dialog_message">« %1$s » a été modifié ici et sur le serveur. Examinez les deux versions et choisissez ce que vous voulez conserver.</string>
     <string name="sync_conflict_dialog_message_deleted">« %1$s » a été modifié ici, mais supprimé sur le serveur. Conserver vos modifications ou le supprimer ?</string>
     <string name="sync_conflict_keep_mine">Conserver mes modifications</string>
-    <string name="sync_conflict_use_server">Utiliser la version du serveur</string>
     <string name="sync_conflict_use_server_deleted">Le supprimer</string>
     <string name="sync_conflict_cancel">Décider plus tard</string>
+    <string name="sync_conflict_review">Examiner</string>
+    <string name="sync_conflict_review_note">Les champs qui diffèrent contiennent d’abord la valeur de cet appareil. Choisissez la valeur du serveur si vous la préférez. Les listes, comme les numéros de téléphone, contiennent les entrées des deux versions : supprimez celles dont vous ne voulez pas.</string>
 </resources>

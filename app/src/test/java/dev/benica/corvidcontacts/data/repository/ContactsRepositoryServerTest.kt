@@ -391,19 +391,39 @@ class ContactsRepositoryServerTest : RepositoryTestBase() {
     }
 
     @Test
-    fun `keeping the server's version of a conflicted contact discards my edit`() {
+    fun `a reviewed conflict is saved over the server copy it was reviewed against`() {
         seedBooks(book(bookHref))
         seedContacts(contact("c1", bookHref, "Ada Lovelace").copy(contactHref = "${bookHref}c1.vcf", etag = "etag-1"))
         putStatus = 412
         getBody = "BEGIN:VCARD\nVERSION:4.0\nUID:c1\nFN:Someone Else's Edit\nEND:VCARD"
         runBlocking { repository.saveContact(contactInRoom("c1")!!.copy(displayName = "My Edit")) }
+        val serverEtag = runBlocking { repository.conflicts.first() }.single().serverSnapshot?.etag
+        putStatus = 204
 
-        val result = runBlocking { repository.resolveConflictKeepServer("c1") }
+        val result = runBlocking {
+            repository.resolveConflict(contactInRoom("c1")!!.copy(displayName = "Merged"))
+        }
 
-        assertTrue(result.isSuccess)
-        assertEquals("Someone Else's Edit", contactInRoom("c1")?.displayName)
+        assertEquals(SaveOutcome.Saved, result.getOrNull())
+        assertEquals("Merged", contactInRoom("c1")?.displayName)
         assertFalse(contactInRoom("c1")?.pendingSync == true)
+        assertEquals(serverEtag, requestsOf("PUT").last().headers["If-Match"])
         assertTrue(runBlocking { repository.conflicts.first() }.isEmpty())
+    }
+
+    @Test
+    fun `an unreachable server ends the sync at the first queued contact`() {
+        seedBooks(book(bookHref))
+        seedContacts(
+            contact("c1", bookHref, "Ada Lovelace").copy(pendingSync = true),
+            contact("c2", bookHref, "Alan Turing").copy(pendingSync = true),
+        )
+        putStatus = 503
+
+        val result = runBlocking { repository.syncContacts() }
+
+        assertTrue(result.isFailure)
+        assertEquals(1, requestsOf("PUT").size)
     }
 
     @Test

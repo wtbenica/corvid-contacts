@@ -512,15 +512,12 @@
     <string name="snackbar_contact_saved_offline">저장했습니다. 다시 온라인 상태가 되면 동기화됩니다.</string>
     <string name="snackbar_contact_save_conflict">저장했지만 이 연락처는 다른 곳에서도 변경되었습니다. 동기화 충돌에서 확인하세요.</string>
 
-    <string name="sync_conflict_banner_title">확인이 필요한 동기화 충돌</string>
-    <plurals name="sync_conflict_banner_count">
-        <item quantity="other">연락처 %1$d개가 다른 곳에서도 변경되었습니다</item>
-    </plurals>
     <string name="sync_conflict_dialog_title">동기화 충돌</string>
-    <string name="sync_conflict_dialog_message">‘%1$s’ 연락처가 이 기기와 서버에서 모두 변경되었습니다. 내 변경 사항을 유지할까요, 서버 버전을 사용할까요?</string>
+    <string name="sync_conflict_dialog_message">“%1$s” 연락처가 이 기기와 서버에서 모두 변경되었습니다. 두 버전을 검토하고 유지할 내용을 선택하세요.</string>
     <string name="sync_conflict_dialog_message_deleted">‘%1$s’ 연락처가 이 기기에서 변경되었지만 서버에서는 삭제되었습니다. 내 변경 사항을 유지할까요, 삭제할까요?</string>
     <string name="sync_conflict_keep_mine">내 변경 사항 유지</string>
-    <string name="sync_conflict_use_server">서버 버전 사용</string>
     <string name="sync_conflict_use_server_deleted">삭제</string>
     <string name="sync_conflict_cancel">나중에 결정</string>
+    <string name="sync_conflict_review">검토</string>
+    <string name="sync_conflict_review_note">서로 다른 입력란에는 먼저 이 기기의 값이 표시됩니다. 원하면 서버의 값을 선택하세요. 전화번호 같은 목록에는 두 버전의 항목이 모두 포함되므로 원하지 않는 항목은 삭제하세요.</string>
 </resources>

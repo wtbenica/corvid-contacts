@@ -11,10 +11,8 @@ import dev.benica.corvidcontacts.data.local.ContactWithAddressBook
 import dev.benica.corvidcontacts.ui.contacts.ContactsUiState
 import dev.benica.corvidcontacts.ui.contacts.ContactsViewModel
 import dev.benica.corvidcontacts.ui.contacts.contact_list.components.StatelessContactListScreen
-import dev.benica.corvidcontacts.ui.contacts.contact_list.components.dialogs.SyncConflictHost
 import dev.benica.corvidcontacts.ui.theme.CorvidContactsTheme
 import dev.benica.corvidcontacts.ui.theme.ThemePreview
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -154,11 +152,8 @@ fun ContactListScreen(
         actions = actions,
         addressBooks = viewModel.addressBooks,
         allManageableAddressBooks = viewModel.allManageableAddressBooks,
-        events = viewModel.events,
         modifier = modifier,
     )
-
-    SyncConflictHost(viewModel)
 }
 
 @ThemePreview
@@ -185,7 +180,6 @@ private fun ContactListScreenPreview() {
             actions = mockListActions,
             addressBooks = MutableStateFlow(emptyList()),
             allManageableAddressBooks = MutableStateFlow(emptyList()),
-            events = MutableSharedFlow(),
             modifier = Modifier
         )
     }
