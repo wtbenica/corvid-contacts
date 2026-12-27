@@ -2,6 +2,10 @@
 
 package dev.benica.corvidcontacts.ui.contacts.contact_merge.components
 
+import dev.benica.corvidcontacts.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenuItem
@@ -32,6 +36,8 @@ fun MergeConflictField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val sources = LocalSourceLabels.current
+    val empty = stringResource(R.string.sync_conflict_empty)
 
     CCExposedDropdownMenuBox(
         textBoxLabel = label,
@@ -48,11 +54,19 @@ fun MergeConflictField(
             .forEach { candidate ->
                 DropdownMenuItem(
                     text = {
-                        Text(
-                            candidate,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Column {
+                            sources?.let {
+                                Text(
+                                    if (candidate == survivorValue) it.survivor else it.absorbed,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                            Text(
+                                candidate.ifEmpty { empty },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     },
                     onClick = {
                         onValueChange(candidate)

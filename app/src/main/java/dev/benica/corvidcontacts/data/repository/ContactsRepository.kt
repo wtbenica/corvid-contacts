@@ -2,6 +2,8 @@
 
 package dev.benica.corvidcontacts.data.repository
 
+import dev.benica.corvidcontacts.data.merge.ContactComparison
+import dev.benica.corvidcontacts.data.local.ContactBaseEntity
 import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log
@@ -80,11 +82,13 @@ sealed class SaveOutcome {
  * @property local This device's edited copy.
  * @property serverSnapshot The server's current copy, or `null` if the contact was deleted there.
  * @property detectedAt When the conflict was found, in epoch millis.
+ * @property base The copy both sides started from.
  */
 data class ContactConflict(
     val local: ContactEntity,
     val serverSnapshot: ContactEntity?,
     val detectedAt: Long,
+    val base: ContactEntity? = null,
 )
 
 /**
@@ -144,6 +148,7 @@ class ContactsRepository(
                     local = local,
                     serverSnapshot = row.serverSnapshotJson?.let { contactEntityAdapter.fromJson(it) },
                     detectedAt = row.detectedAt,
+                    base = baseOf(row.contactId),
                 )
             }
         }
@@ -642,6 +647,8 @@ class ContactsRepository(
         authRepository.clearCredentials()
         contactDao.clearAllExceptLocal()
         addressBookDao.clearAllExceptLocal()
+        contactConflictDao.clearConflicts()
+        contactConflictDao.clearBases()
         settingsRepository.apply {
             saveSelfContactId(null)
             saveLastOnboardedAccountKey(null)
@@ -655,6 +662,8 @@ class ContactsRepository(
         contactDao.clearAll()
         addressBookDao.clearAll()
         photoManager.deleteAllPhotos()
+        contactConflictDao.clearConflicts()
+        contactConflictDao.clearBases()
         settingsRepository.apply {
             saveSelfContactId(null)
             saveLocalOnlyMode(false)
@@ -755,7 +764,79 @@ class ContactsRepository(
         val serverPhoto = photoManager.getPhotoFile(serverPhotoId(local.id))
         val samePhoto = local.hasPhoto && snapshot.photoUrl?.contains(serverPhoto.name) == true &&
                 localPhoto.exists() && localPhoto.readBytes().contentEquals(serverPhoto.readBytes())
-        return if (samePhoto) snapshot.copy(photoUrl = local.photoUrl) else snapshot
+        val includeCountryCode = settingsRepository.alwaysAddCountryCode.first()
+        return snapshot.copy(
+            photoUrl = if (samePhoto) local.photoUrl else snapshot.photoUrl,
+            phones = snapshot.phones?.map {
+                it.copy(value = PhoneFormatter.format(it.value, includeCountryCode, context, it.region))
+            },
+        )
+    }
+
+    /**
+     * Deals with the server having changed since [local]'s edit was based on it. If the two sets of
+     * changes don't clash, they're combined and sent; otherwise the conflict is left for the user.
+     */
+    private suspend fun handleConflict(
+        service: NextcloudService,
+        path: String,
+        local: ContactEntity,
+    ): SaveOutcome {
+        val snapshot = fetchServerSnapshot(service, path, local)
+        if (snapshot != null) {
+            val comparison = ContactComparison(local, snapshot, baseOf(local.id))
+            if (!comparison.needsReview) {
+                val combined = adoptServerPhoto(comparison.preview)
+                val response = service.putContactByPath(
+                    path,
+                    buildVCardString(combined).toRequestBody("text/vcard".toMediaType()),
+                    snapshot.etag
+                )
+                if (response.isSuccessful) {
+                    contactDao.insertContacts(
+                        listOf(
+                            combined.copy(
+                                contactHref = normalizeHref(path),
+                                etag = response.headers()["ETag"] ?: snapshot.etag,
+                                pendingSync = false
+                            )
+                        )
+                    )
+                    forgetSyncState(local.id)
+                    return SaveOutcome.Saved
+                }
+            }
+        }
+        recordConflict(local.id, snapshot)
+        return SaveOutcome.Conflict
+    }
+
+    /** Makes the server's photo the contact's own, if [contact] points at the fetched copy. */
+    private suspend fun adoptServerPhoto(contact: ContactEntity): ContactEntity {
+        val serverPhoto = photoManager.getPhotoFile(serverPhotoId(contact.id)).name
+        if (contact.photoUrl?.contains(serverPhoto) != true) return contact
+        return contact.copy(
+            photoUrl = photoManager.copyContactPhoto(serverPhotoId(contact.id), contact.id)
+        )
+    }
+
+    private suspend fun baseOf(contactId: String): ContactEntity? =
+        contactConflictDao.getBase(contactId)?.let { contactEntityAdapter.fromJson(it.contactJson) }
+
+    private suspend fun saveBase(contact: ContactEntity) =
+        contactConflictDao.insertBase(
+            ContactBaseEntity(contact.id, contactEntityAdapter.toJson(contact))
+        )
+
+    /** Records the stored copy as the original, unless it already holds an unsent edit. */
+    private suspend fun keepBase(contactId: String) {
+        val stored = contactDao.getContactById(contactId)?.contact
+        if (stored != null && !stored.pendingSync) saveBase(stored)
+    }
+
+    private suspend fun forgetSyncState(contactId: String) {
+        contactConflictDao.deleteByContactId(contactId)
+        contactConflictDao.deleteBase(contactId)
     }
 
     private suspend fun recordConflict(
@@ -826,18 +907,17 @@ class ContactsRepository(
                             )
                         )
                     )
-                    contactConflictDao.deleteByContactId(finalContact.id)
+                    forgetSyncState(finalContact.id)
                     SingleContactWidget.updateAll(context)
                     Result.success(SaveOutcome.Saved)
                 }
 
                 response.code() == 412 -> {
+                    keepBase(finalContact.id)
                     contactDao.insertContacts(listOf(finalContact.copy(pendingSync = true)))
-                    recordConflict(
-                        finalContact.id,
-                        fetchServerSnapshot(service, fullPath, finalContact)
-                    )
-                    Result.success(SaveOutcome.Conflict)
+                    val outcome = handleConflict(service, fullPath, finalContact)
+                    SingleContactWidget.updateAll(context)
+                    Result.success(outcome)
                 }
 
                 // A proxy in front of a server that's down or in maintenance.
@@ -846,6 +926,7 @@ class ContactsRepository(
                 else -> Result.failure(Exception("Server returned ${response.code()}"))
             }
         } catch (e: IOException) {
+            keepBase(finalContact.id)
             contactDao.insertContacts(listOf(finalContact.copy(pendingSync = true)))
             SingleContactWidget.updateAll(context)
             Result.success(SaveOutcome.QueuedOffline)
@@ -895,15 +976,10 @@ class ContactsRepository(
                                 )
                             )
                         )
-                        contactConflictDao.deleteByContactId(contact.id)
+                        forgetSyncState(contact.id)
                     }
 
-                    response.code() == 412 -> {
-                        recordConflict(
-                            contact.id,
-                            fetchServerSnapshot(service, fullPath, contact)
-                        )
-                    }
+                    response.code() == 412 -> handleConflict(service, fullPath, contact)
 
                     contact.contactHref != null && response.code() == 404 -> {
                         // Deleted on the server while this device edited it offline.
@@ -955,7 +1031,7 @@ class ContactsRepository(
                         )
                     )
                 )
-                contactConflictDao.deleteByContactId(contactId)
+                forgetSyncState(contactId)
                 SingleContactWidget.updateAll(context)
                 Result.success(Unit)
             } else {
@@ -977,16 +1053,11 @@ class ContactsRepository(
             ?.let { contactEntityAdapter.fromJson(it) }
             ?: return Result.failure(Exception("No conflict for this contact"))
 
-        val serverPhoto = photoManager.getPhotoFile(serverPhotoId(merged.id)).name
-        val photoUrl =
-            if (merged.photoUrl?.contains(serverPhoto) == true) {
-                photoManager.copyContactPhoto(serverPhotoId(merged.id), merged.id)
-            } else {
-                merged.photoUrl
-            }
-
-        val result = saveContact(merged.copy(etag = snapshot.etag, photoUrl = photoUrl))
+        val result = saveContact(adoptServerPhoto(merged).copy(etag = snapshot.etag))
         if (result.getOrNull() == SaveOutcome.QueuedOffline) {
+            // The choices were made against the server's copy, so that's what a later conflict
+            // should be compared with.
+            saveBase(snapshot)
             contactConflictDao.deleteByContactId(merged.id)
         }
         return result
@@ -996,7 +1067,7 @@ class ContactsRepository(
     suspend fun resolveConflictAcceptDeletion(contactId: String): Result<Unit> = syncMutex.withLock {
         return try {
             contactDao.getContactById(contactId)?.contact?.let { contactDao.deleteContact(it) }
-            contactConflictDao.deleteByContactId(contactId)
+            forgetSyncState(contactId)
             SingleContactWidget.updateAll(context)
             Result.success(Unit)
         } catch (e: Exception) {

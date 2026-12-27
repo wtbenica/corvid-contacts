@@ -18,8 +18,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SystemGroupMirrorEntity::class,
         SystemContactHiddenEntity::class,
         ContactConflictEntity::class,
+        ContactBaseEntity::class,
     ],
-    version = 27,
+    version = 28,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -143,6 +144,18 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds the table holding what an unsent edit started from. */
+        private val MIGRATION_27_28 = object : Migration(27, 28) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `contact_bases` (" +
+                        "`contactId` TEXT NOT NULL, " +
+                        "`contactJson` TEXT NOT NULL, " +
+                        "PRIMARY KEY(`contactId`))"
+                )
+            }
+        }
+
         internal val MIGRATIONS = arrayOf(
             MIGRATION_19_20,
             MIGRATION_20_21,
@@ -151,7 +164,8 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_23_24,
             MIGRATION_24_25,
             MIGRATION_25_26,
-            MIGRATION_26_27
+            MIGRATION_26_27,
+            MIGRATION_27_28
         )
 
         @Volatile

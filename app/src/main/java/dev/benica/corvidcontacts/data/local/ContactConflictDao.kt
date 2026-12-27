@@ -21,4 +21,19 @@ interface ContactConflictDao {
 
     @Query("DELETE FROM contact_conflicts WHERE contactId = :contactId")
     suspend fun deleteByContactId(contactId: ContactId)
+
+    @Query("DELETE FROM contact_conflicts")
+    suspend fun clearConflicts()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBase(base: ContactBaseEntity)
+
+    @Query("SELECT * FROM contact_bases WHERE contactId = :contactId")
+    suspend fun getBase(contactId: ContactId): ContactBaseEntity?
+
+    @Query("DELETE FROM contact_bases WHERE contactId = :contactId")
+    suspend fun deleteBase(contactId: ContactId)
+
+    @Query("DELETE FROM contact_bases")
+    suspend fun clearBases()
 }

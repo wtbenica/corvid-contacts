@@ -533,9 +533,8 @@
     <string name="sync_conflict_use_server_deleted">Toch verwijderen</string>
     <string name="sync_conflict_cancel">Later beslissen</string>
     <string name="sync_conflict_review">Bekijken</string>
-    <string name="sync_conflict_review_note">Alleen de verschillen worden getoond. Kies voor elk veld een waarde en vink de items in lijsten aan die u wilt behouden.</string>
+    <string name="sync_conflict_review_note">Waarden die hier en op de server zijn gewijzigd, zijn gemarkeerd ter controle. Items in lijsten die maar in één versie staan, tonen hun herkomst, dus verwijder wat u niet wilt.</string>
     <string name="sync_conflict_this_device">Dit apparaat</string>
     <string name="sync_conflict_server">Server</string>
     <string name="sync_conflict_empty">Leeg</string>
-    <string name="sync_conflict_no_differences">Beide versies tonen dezelfde gegevens.</string>
 </resources>

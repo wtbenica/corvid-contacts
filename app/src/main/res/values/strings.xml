@@ -545,10 +545,9 @@
     <string name="sync_conflict_use_server_deleted">Delete it instead</string>
     <string name="sync_conflict_cancel">Decide later</string>
     <string name="sync_conflict_review">Review</string>
-    <string name="sync_conflict_review_note">Only the differences are listed. Choose a value for each field, and check the list entries you want to keep.</string>
+    <string name="sync_conflict_review_note">Values changed both here and on the server are marked for review. List entries that only one version has are labelled with where they come from, so remove any you don\’t want.</string>
     <string name="sync_conflict_this_device">This device</string>
     <string name="sync_conflict_server">Server</string>
     <string name="sync_conflict_empty">Empty</string>
-    <string name="sync_conflict_no_differences">Both versions show the same details.</string>
 </resources>
 

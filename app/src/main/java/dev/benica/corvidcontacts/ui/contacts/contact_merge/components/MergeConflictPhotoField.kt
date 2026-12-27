@@ -60,6 +60,10 @@ fun MergeConflictPhotoField(
             text = stringResource(R.string.merge_conflict_field_photo),
             style = MaterialTheme.typography.labelMedium
         )
+        LocalSourceLabels.current?.let {
+            // In the order of the tiles below.
+            Text("${it.absorbed} · ${it.survivor}", style = MaterialTheme.typography.labelMedium)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.medSpacing)) {
             PhotoCandidate(
                 contact = absorbed,
@@ -109,6 +113,7 @@ private fun PhotoCandidate(
             },
             baseColor = color.active(),
             hasPhoto = contact.contact.hasPhoto,
+            photoUrl = contact.contact.photoUrl,
             id = contact.contact.id,
             size = avatarSize,
             initials = contact.contact.getInitials()

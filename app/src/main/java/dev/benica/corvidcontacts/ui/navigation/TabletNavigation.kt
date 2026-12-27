@@ -192,19 +192,6 @@ fun TabletNavigation(
             }
         }
 
-        is Destination.ConflictReview -> {
-            {
-                ConflictReviewContent(
-                    key = current,
-                    contactsViewModel = contactsViewModel,
-                    contactsRepository = contactsRepository,
-                    backStack = backStack,
-                    showScaffold = false,
-                    onChromeChange = onChromeChange,
-                )
-            }
-        }
-
         is Destination.AddressBooks -> {
             {
                 AddressBooksContent(

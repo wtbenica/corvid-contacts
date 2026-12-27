@@ -10,7 +10,7 @@ Google Play is a summary of the user-visible items below.
 ### Added
 
 - Edit contacts while the server can't be reached; changes sync later.
-- Compare versions and choose what to keep when a contact was also changed on the server.
+- Combine changes made on this device and on the server, asking where they clash.
 
 ### Fixed
 

@@ -29,6 +29,7 @@ class ContactsRepositoryServerTest : RepositoryTestBase() {
     private val bookHref = "${homeSetHref}contacts/"
 
     private var putStatus = 201
+    private val putStatuses = ArrayDeque<Int>()
     private var putEtag: String? = null
     private var deleteStatus = 204
     private var proppatchStatus = 207
@@ -48,7 +49,7 @@ class ContactsRepositoryServerTest : RepositoryTestBase() {
                 requests += request
                 val body = request.body.clone().readUtf8()
                 return when (request.method) {
-                    "PUT" -> MockResponse().setResponseCode(putStatus)
+                    "PUT" -> MockResponse().setResponseCode(putStatuses.removeFirstOrNull() ?: putStatus)
                         .apply { putEtag?.let { setHeader("ETag", it) } }
                     "GET" -> MockResponse().setResponseCode(getStatus).setBody(getBody)
                     "DELETE" -> MockResponse().setResponseCode(deleteStatus)
@@ -544,5 +545,21 @@ class ContactsRepositoryServerTest : RepositoryTestBase() {
 
         assertEquals(SaveOutcome.QueuedOffline, result.getOrNull())
         assertTrue(contactInRoom("c1")?.pendingSync == true)
+    }
+
+    @Test
+    fun `changes that don't clash are combined and sent without asking`() {
+        seedBooks(book(bookHref))
+        seedContacts(contact("c1", bookHref, "Ada Lovelace").copy(contactHref = "${bookHref}c1.vcf", etag = "\"etag-1\""))
+        putStatuses += listOf(412, 204)
+        getBody = "BEGIN:VCARD\nVERSION:4.0\nUID:c1\nFN:Ada Lovelace\nORG:Engines\nEND:VCARD"
+
+        val result = runBlocking { repository.saveContact(contactInRoom("c1")!!.copy(jobTitle = "Analyst")) }
+
+        assertEquals(SaveOutcome.Saved, result.getOrNull())
+        assertEquals("Engines", contactInRoom("c1")?.company)
+        assertEquals("Analyst", contactInRoom("c1")?.jobTitle)
+        assertFalse(contactInRoom("c1")?.pendingSync == true)
+        assertTrue(runBlocking { repository.conflicts.first() }.isEmpty())
     }
 }

@@ -2,6 +2,7 @@
 
 package dev.benica.corvidcontacts.ui.contacts.contact_merge.components
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -110,6 +111,8 @@ fun MergeConflictBirthdayField(
     }
 
     val focusManager = LocalFocusManager.current
+    val sources = LocalSourceLabels.current
+    val empty = stringResource(R.string.sync_conflict_empty)
 
     ConflictContainer(
         modifier = modifier,
@@ -120,11 +123,17 @@ fun MergeConflictBirthdayField(
         ) {
             AssistChip(
                 onClick = { onValueChange(survivorValue) },
-                label = { Text(formatForDisplay(survivorValue)) }
+                label = {
+                    val date = if (survivorValue.isEmpty()) empty else formatForDisplay(survivorValue)
+                    Text(sources?.let { "${it.survivor}: $date" } ?: date)
+                }
             )
             AssistChip(
                 onClick = { onValueChange(absorbedValue) },
-                label = { Text(formatForDisplay(absorbedValue)) }
+                label = {
+                    val date = if (absorbedValue.isEmpty()) empty else formatForDisplay(absorbedValue)
+                    Text(sources?.let { "${it.absorbed}: $date" } ?: date)
+                }
             )
         }
 

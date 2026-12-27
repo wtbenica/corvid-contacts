@@ -533,9 +533,8 @@
     <string name="sync_conflict_use_server_deleted">Stattdessen löschen</string>
     <string name="sync_conflict_cancel">Später entscheiden</string>
     <string name="sync_conflict_review">Prüfen</string>
-    <string name="sync_conflict_review_note">Nur die Unterschiede werden angezeigt. Wählen Sie für jedes Feld einen Wert und markieren Sie die Listeneinträge, die erhalten bleiben sollen.</string>
+    <string name="sync_conflict_review_note">Werte, die hier und auf dem Server geändert wurden, sind zur Prüfung markiert. Listeneinträge, die nur eine Version hat, zeigen ihre Herkunft. Entfernen Sie, was Sie nicht behalten möchten.</string>
     <string name="sync_conflict_this_device">Dieses Gerät</string>
     <string name="sync_conflict_server">Server</string>
     <string name="sync_conflict_empty">Leer</string>
-    <string name="sync_conflict_no_differences">Beide Versionen zeigen dieselben Angaben.</string>
 </resources>

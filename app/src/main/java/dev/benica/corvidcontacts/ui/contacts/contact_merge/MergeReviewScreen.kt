@@ -2,6 +2,13 @@
 
 package dev.benica.corvidcontacts.ui.contacts.contact_merge
 
+import dev.benica.corvidcontacts.ui.contacts.contact_merge.components.SourceLabels
+import dev.benica.corvidcontacts.ui.contacts.contact_merge.components.LocalSourceLabels
+import dev.benica.corvidcontacts.data.merge.DiffList
+import dev.benica.corvidcontacts.data.merge.ContactComparison
+import dev.benica.corvidcontacts.data.merge.ConflictSide
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material.icons.rounded.Check
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -113,15 +120,38 @@ fun MergeReviewScreen(
     allGroups: List<String> = emptyList(),
     addressBooks: List<AddressBookEntity> = emptyList(),
     showScaffold: Boolean = true,
+    // Set for a sync conflict: [survivor] is this device's edit and [absorbed] the server's copy
+    // of the same contact.
+    comparison: ContactComparison? = null,
     onChromeChange: ((ScreenChrome) -> Unit)? = null,
     // Only rendered here when showScaffold is true; embedders pass their own otherwise.
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val context = LocalContext.current
+    val isSyncConflict = comparison != null
     val state = rememberMergeReviewState(
         survivor,
-        absorbed
+        absorbed,
+        comparison
     )
+    // List entries only one side has, by the ID of their row (or name, for groups).
+    val entrySources: Map<String, ConflictSide> = remember(state) {
+        fun mark(list: DiffList, ids: List<String>) =
+            ids.zip(comparison?.sources?.get(list).orEmpty()).mapNotNull { (id, side) ->
+                side?.let { id to it }
+            }
+        (mark(DiffList.PHONES, state.phones.map { it.id }) +
+                mark(DiffList.EMAILS, state.emails.map { it.id }) +
+                mark(DiffList.ADDRESSES, state.structuredAddresses.map { it.id }) +
+                mark(DiffList.SOCIAL_PROFILES, state.socialProfiles.map { it.id }) +
+                mark(DiffList.WEBSITES, state.websites.map { it.id }) +
+                mark(DiffList.RELATIONSHIPS, state.relationships.map { it.id }) +
+                mark(DiffList.GROUPS, state.categories.toList())).toMap()
+    }
+    val sourceLabels = SourceLabels(
+        survivor = stringResource(R.string.sync_conflict_this_device),
+        absorbed = stringResource(R.string.sync_conflict_server),
+    ).takeIf { isSyncConflict }
     val conflictMap = remember(state.conflicts) { state.conflicts.associateBy { it.field } }
 
     val scope = rememberCoroutineScope()
@@ -263,22 +293,55 @@ fun MergeReviewScreen(
             addLabel = stringResource(addLabelRes),
             pendingFocusId = pendingFocusId,
             onFocusRequested = { pendingFocusId = it },
-            itemContent = itemContent
-        )
+        ) { index, item, onDelete, onMoveUp, onMoveDown, requestFocus ->
+            Column {
+                entrySources[item.id]?.let { SourceTag(it) }
+                itemContent(index, item, onDelete, onMoveUp, onMoveDown, requestFocus)
+            }
+        }
+    }
+
+    fun save() {
+        isMerging = true
+        scope.launch {
+            val merged = state.buildMergedEntity()
+            // Final formatting pass to apply country code preference to all numbers
+            val formattedPhones = merged.phones?.map { p ->
+                p.copy(
+                    value = PhoneFormatter.format(
+                        phone = p.value,
+                        includeCountryCode = includeCountryCode,
+                        context = context,
+                        region = p.region
+                    )
+                )
+            }
+            val success = onConfirm(
+                merged.copy(phones = formattedPhones),
+                absorbed.contact,
+                state.photoChoice == PhotoChoice.ABSORBED
+            )
+            isMerging = false
+            if (!success) {
+                snackbarHostState.showSnackbar(errorMessage)
+            }
+        }
     }
 
     BackHandler {
-        if (state.hasChanges()) {
+        if (state.hasChanges() && !isSyncConflict) {
             showUnsavedChangesDialog = true
         } else {
             onCancel()
         }
     }
 
-    val chromeTitle = stringResource(R.string.merge_review_title)
+    val chromeTitle = stringResource(
+        if (isSyncConflict) R.string.sync_conflict_dialog_title else R.string.merge_review_title
+    )
     val chromeNavigationIcon: @Composable () -> Unit = {
         BackNavButton {
-            if (state.hasChanges()) {
+            if (state.hasChanges() && !isSyncConflict) {
                 showUnsavedChangesDialog = true
             } else {
                 onCancel()
@@ -295,9 +358,9 @@ fun MergeReviewScreen(
             )
         } else {
             CCIconButton(
-                icon = Icons.AutoMirrored.Rounded.CallMerge,
-                contentDescription = R.string.merge_review_confirm_action,
-                onClick = { showConfirmDialog = true },
+                icon = if (isSyncConflict) Icons.Rounded.Check else Icons.AutoMirrored.Rounded.CallMerge,
+                contentDescription = if (isSyncConflict) R.string.action_save else R.string.merge_review_confirm_action,
+                onClick = { if (isSyncConflict) save() else showConfirmDialog = true },
                 color = MaterialTheme.colorScheme.onSurface,
                 enabled = !isMerging
             )
@@ -320,7 +383,14 @@ fun MergeReviewScreen(
         CCScrollableColumn(
             systemPadding = padding
         ) {
-            if (addressBooks.size > 1) {
+            if (isSyncConflict) {
+                Text(
+                    stringResource(R.string.sync_conflict_review_note),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+
+            if (addressBooks.size > 1 && !isSyncConflict) {
                 var addressBookExpanded by remember { mutableStateOf(false) }
                 val currentBook = addressBooks.find { it.href == state.selectedAddressBookHref }
 
@@ -747,7 +817,12 @@ fun MergeReviewScreen(
                                         InputChip(
                                             selected = false,
                                             onClick = { },
-                                            label = { Text(category) },
+                                            label = {
+                                                Column {
+                                                    entrySources[category]?.let { SourceTag(it) }
+                                                    Text(category)
+                                                }
+                                            },
                                             trailingIcon = {
                                                 CCIconButton(
                                                     icon = Icons.Outlined.Delete,
@@ -772,18 +847,20 @@ fun MergeReviewScreen(
         }
     }
 
-    if (showScaffold) {
-        CCScaffold(
-            title = chromeTitle,
-            navigationIcon = chromeNavigationIcon,
-            topBarActions = chromeActions,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            baseColor = currentBookColor,
-            modifier = modifier,
-            content = bodyContent
-        )
-    } else {
-        bodyContent(PaddingValues())
+    CompositionLocalProvider(LocalSourceLabels provides sourceLabels) {
+        if (showScaffold) {
+            CCScaffold(
+                title = chromeTitle,
+                navigationIcon = chromeNavigationIcon,
+                topBarActions = chromeActions,
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+                baseColor = currentBookColor,
+                modifier = modifier,
+                content = bodyContent
+            )
+        } else {
+            bodyContent(PaddingValues())
+        }
     }
 
     if (showConfirmDialog) {
@@ -802,32 +879,7 @@ fun MergeReviewScreen(
             confirmButton = R.string.merge_review_confirm_action,
             onConfirm = {
                 showConfirmDialog = false
-                isMerging = true
-                scope.launch {
-                    val merged = state.buildMergedEntity()
-                    // Final formatting pass to apply country code preference to all numbers
-                    val formattedPhones = merged.phones?.map { p ->
-                        p.copy(
-                            value = PhoneFormatter.format(
-                                phone = p.value,
-                                includeCountryCode = includeCountryCode,
-                                context = context,
-                                region = p.region
-                            )
-                        )
-                    }
-                    val finalMerged = merged.copy(phones = formattedPhones)
-
-                    val success = onConfirm(
-                        finalMerged,
-                        absorbed.contact,
-                        state.photoChoice == PhotoChoice.ABSORBED
-                    )
-                    isMerging = false
-                    if (!success) {
-                        snackbarHostState.showSnackbar(errorMessage)
-                    }
-                }
+                save()
             },
             dismissButton = R.string.action_cancel,
         )
@@ -852,6 +904,19 @@ fun MergeReviewScreen(
             baseColor = currentBookColor
         )
     }
+}
+
+/** Marks a list entry that only one side of a sync conflict has. */
+@Composable
+private fun SourceTag(side: ConflictSide) {
+    Text(
+        stringResource(
+            if (side == ConflictSide.DEVICE) R.string.sync_conflict_this_device
+            else R.string.sync_conflict_server
+        ),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.tertiary
+    )
 }
 
 @ThemePreview

@@ -30,6 +30,8 @@ fun MergeConflictNotesField(
     modifier: Modifier = Modifier,
     color: Color? = null,
 ) {
+    val sources = LocalSourceLabels.current
+
     ConflictContainer(
         modifier = modifier,
         color = color
@@ -39,11 +41,11 @@ fun MergeConflictNotesField(
         ) {
             AssistChip(
                 onClick = { onValueChange(survivorValue) },
-                label = { Text(stringResource(R.string.merge_notes_use_survivor)) }
+                label = { Text(sources?.survivor ?: stringResource(R.string.merge_notes_use_survivor)) }
             )
             AssistChip(
                 onClick = { onValueChange(absorbedValue) },
-                label = { Text(stringResource(R.string.merge_notes_use_absorbed)) }
+                label = { Text(sources?.absorbed ?: stringResource(R.string.merge_notes_use_absorbed)) }
             )
             AssistChip(
                 onClick = { onValueChange("${survivorValue.trim()}\n\n${absorbedValue.trim()}") },

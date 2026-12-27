@@ -548,9 +548,8 @@
     <string name="sync_conflict_use_server_deleted">Eliminarlo</string>
     <string name="sync_conflict_cancel">Decidir más tarde</string>
     <string name="sync_conflict_review">Revisar</string>
-    <string name="sync_conflict_review_note">Solo se muestran las diferencias. Elige un valor para cada campo y marca las entradas de las listas que quieras conservar.</string>
+    <string name="sync_conflict_review_note">Los valores modificados aquí y en el servidor están marcados para revisarlos. Las entradas de lista que solo tiene una versión indican su origen: elimina las que no quieras.</string>
     <string name="sync_conflict_this_device">Este dispositivo</string>
     <string name="sync_conflict_server">Servidor</string>
     <string name="sync_conflict_empty">Vacío</string>
-    <string name="sync_conflict_no_differences">Las dos versiones muestran los mismos datos.</string>
 </resources>

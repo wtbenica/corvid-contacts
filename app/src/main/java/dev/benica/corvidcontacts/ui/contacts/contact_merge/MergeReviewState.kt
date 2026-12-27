@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalContext
 import dev.benica.corvidcontacts.data.local.ContactEntity
 import dev.benica.corvidcontacts.data.local.ContactWithAddressBook
 import dev.benica.corvidcontacts.data.merge.ConflictResolution
+import dev.benica.corvidcontacts.data.merge.ContactComparison
 import dev.benica.corvidcontacts.data.merge.ContactMerger
 import dev.benica.corvidcontacts.data.model.Email
 import dev.benica.corvidcontacts.data.model.Phone
@@ -259,12 +260,14 @@ class MergeReviewState(
 fun rememberMergeReviewState(
     survivor: ContactWithAddressBook,
     absorbed: ContactWithAddressBook,
+    comparison: ContactComparison? = null,
 ): MergeReviewState {
     val conflicts = remember(
         survivor,
-        absorbed
+        absorbed,
+        comparison
     ) {
-        ContactMerger.detectConflicts(
+        comparison?.clashes ?: ContactMerger.detectConflicts(
             survivor.contact,
             absorbed.contact
         )
@@ -274,7 +277,7 @@ fun rememberMergeReviewState(
         absorbed,
         conflicts
     ) {
-        ContactMerger.buildMergedContact(
+        comparison?.preview ?: ContactMerger.buildMergedContact(
             survivor.contact,
             absorbed.contact,
             conflicts.associate { it.field to ConflictResolution.USE_SURVIVOR }

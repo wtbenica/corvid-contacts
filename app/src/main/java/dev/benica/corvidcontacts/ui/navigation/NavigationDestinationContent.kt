@@ -2,7 +2,7 @@
 
 package dev.benica.corvidcontacts.ui.navigation
 
-import dev.benica.corvidcontacts.ui.contacts.contact_merge.ConflictReviewScreen
+import dev.benica.corvidcontacts.data.merge.ContactComparison
 import android.content.Context
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -269,24 +269,37 @@ internal fun MergeReviewContent(
     val absorbed by remember(key.absorbedContactId) {
         contactsRepository.observeContactById(key.absorbedContactId)
     }.collectAsState(initial = allContacts.find { it.contact.id == key.absorbedContactId })
+    val conflicts by contactsViewModel.conflicts.collectAsState()
 
     val survivorNonNull = survivor
-    val absorbedNonNull = absorbed
+    val conflict =
+        if (key.isSyncConflict) conflicts.find { it.local.id == key.survivorContactId } else null
+    val absorbedNonNull =
+        if (key.isSyncConflict) {
+            conflict?.serverSnapshot?.let { ContactWithAddressBook(it, survivorNonNull?.addressBook) }
+        } else absorbed
+    val comparison = remember(survivorNonNull?.contact, conflict) {
+        val server = conflict?.serverSnapshot
+        if (survivorNonNull != null && server != null) {
+            ContactComparison(survivorNonNull.contact, server, conflict.base)
+        } else null
+    }
     if (survivorNonNull != null && absorbedNonNull != null) {
         val alwaysAddCountryCode by contactsViewModel.alwaysAddCountryCode.collectAsState()
         MergeReviewScreen(
             survivor = survivorNonNull,
             absorbed = absorbedNonNull,
             onConfirm = { merged, absorbedContact, useAbsorbedPhoto ->
-                val success = contactsViewModel.mergeContacts(
-                    merged,
-                    absorbedContact,
-                    useAbsorbedPhoto
-                )
+                val success =
+                    if (key.isSyncConflict) contactsViewModel.resolveConflict(merged)
+                    else contactsViewModel.mergeContacts(merged, absorbedContact, useAbsorbedPhoto)
                 if (success) {
                     contactsViewModel.stopPickingMergeTarget()
                     backStack.removeAt(backStack.size - 1)
-                    backStack.add(Destination.ContactDetail(merged.id))
+                    val top = backStack.lastOrNull()
+                    if (top !is Destination.ContactDetail || top.contactId != merged.id) {
+                        backStack.add(Destination.ContactDetail(merged.id))
+                    }
                 }
                 success
             },
@@ -296,6 +309,7 @@ internal fun MergeReviewContent(
             },
             geocoderRepository = geocoderRepository,
             includeCountryCode = alwaysAddCountryCode,
+            comparison = comparison,
             allContacts = allContacts,
             allGroups = allGroups,
             addressBooks = addressBooks,
@@ -376,48 +390,4 @@ internal fun AddressBookSettingsContent(
         showScaffold = showScaffold,
         onChromeChange = onChromeChange,
     )
-}
-
-@Composable
-internal fun ConflictReviewContent(
-    key: Destination.ConflictReview,
-    contactsViewModel: ContactsViewModel,
-    contactsRepository: ContactsRepository,
-    backStack: NavBackStack<Destination>,
-    showScaffold: Boolean = true,
-    onChromeChange: ((ScreenChrome) -> Unit)? = null,
-) {
-    val uiState by contactsViewModel.uiState.collectAsState()
-    val allContacts: List<ContactWithAddressBook> =
-        (uiState as? ContactsUiState.Success)?.contacts ?: emptyList()
-    val conflicts by contactsViewModel.conflicts.collectAsState()
-    val local by remember(key.contactId) {
-        contactsRepository.observeContactById(key.contactId)
-    }.collectAsState(initial = allContacts.find { it.contact.id == key.contactId })
-    val alwaysAddCountryCode by contactsViewModel.alwaysAddCountryCode.collectAsState()
-
-    val localNonNull = local
-    val server = conflicts.find { it.local.id == key.contactId }?.serverSnapshot
-    if (localNonNull != null && server != null) {
-        ConflictReviewScreen(
-            local = localNonNull,
-            server = server,
-            onSave = { resolved ->
-                val success = contactsViewModel.resolveConflict(resolved)
-                if (success) {
-                    backStack.removeAt(backStack.size - 1)
-                    val top = backStack.lastOrNull()
-                    if (top !is Destination.ContactDetail || top.contactId != resolved.id) {
-                        backStack.add(Destination.ContactDetail(resolved.id))
-                    }
-                }
-                success
-            },
-            onCancel = { backStack.removeAt(backStack.size - 1) },
-            includeCountryCode = alwaysAddCountryCode,
-            allContacts = allContacts,
-            showScaffold = showScaffold,
-            onChromeChange = onChromeChange,
-        )
-    }
 }
