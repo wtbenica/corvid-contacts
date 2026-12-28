@@ -122,14 +122,20 @@ fun ContactsSnackbarHost(
                         is ContactsEvent.ContactsMessage.DeleteRefused ->
                             resources.getString(R.string.snackbar_delete_refused, m.name)
 
+                        is ContactsEvent.ContactsMessage.ChangeRejected ->
+                            resources.getString(R.string.snackbar_change_rejected, m.name)
+
                         ContactsEvent.ContactsMessage.ContactSaved -> resources.getString(R.string.snackbar_contact_saved)
                         ContactsEvent.ContactsMessage.ContactSavedOffline -> resources.getString(R.string.snackbar_contact_saved_offline)
                         ContactsEvent.ContactsMessage.ContactSaveConflict -> resources.getString(R.string.snackbar_contact_save_conflict)
                         ContactsEvent.ContactsMessage.ContactsMerged -> resources.getString(R.string.snackbar_contact_merged)
                     }
-                    val duration =
-                        if (event.message is ContactsEvent.ContactsMessage.DeleteRefused) SnackbarDuration.Long
-                        else SnackbarDuration.Short
+                    val duration = when (event.message) {
+                        is ContactsEvent.ContactsMessage.DeleteRefused,
+                        is ContactsEvent.ContactsMessage.ChangeRejected -> SnackbarDuration.Long
+
+                        else -> SnackbarDuration.Short
+                    }
                     launch { hostState.showSnackbar(message, duration = duration) }
                 }
             }

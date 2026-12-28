@@ -130,8 +130,6 @@ class ContactsRepository(
     private val vCardMapper: VCardMapper = VCardMapper(photoManager),
     private val contactConflictDao: ContactConflictDao,
 ) {
-    private val syncMutex = Mutex()
-
     private val conflictMoshi = Moshi
         .Builder()
         .add(KotlinJsonAdapterFactory())
@@ -1000,6 +998,8 @@ class ContactsRepository(
                         recordConflict(contact.id, null)
                     }
 
+                    response.code() in REJECTED_CODES -> rejectPendingEdit(contact)
+
                     else -> Log.e(
                         TAG,
                         "Failed to push pending contact ${contact.id}: ${response.code()}"
@@ -1013,6 +1013,27 @@ class ContactsRepository(
         }
 
         return contactDao.getPendingSyncContacts().map { it.id }.toSet()
+    }
+
+    /**
+     * Gives up on an edit the server won't accept, so the pull restores the server's copy. A contact
+     * that was never sent has no such copy, so it stays unsent rather than being lost.
+     */
+    private suspend fun rejectPendingEdit(contact: ContactEntity) {
+        val href = contact.contactHref.orEmpty()
+        if (href.isNotBlank()) {
+            contactDao.insertContacts(listOf(contact.copy(pendingSync = false)))
+            forgetSyncState(contact.id)
+        }
+        contactConflictDao.insertPendingDelete(
+            PendingDeleteEntity(
+                contact.id,
+                href,
+                etag = null,
+                name = contact.getEffectiveDisplayName(),
+                refused = true,
+            )
+        )
     }
 
     /** Keeps [contactId]'s local edit and overwrites the server's copy with it unconditionally. */
@@ -1284,6 +1305,9 @@ class ContactsRepository(
                 response.code() == 412 -> contactConflictDao.markDeleteRefused(delete.contactId)
 
                 response.code() in 502..504 -> throw IOException("Server returned ${response.code()}")
+
+                response.code() in REJECTED_CODES ->
+                    contactConflictDao.insertPendingDelete(delete.copy(etag = null, refused = true))
 
                 else -> Log.e(TAG, "Failed to push delete ${delete.contactId}: ${response.code()}")
             }
@@ -1656,6 +1680,12 @@ class ContactsRepository(
     companion object {
         const val FAVORITE_CATEGORY = "Favorites"
         private const val TAG = "ContactsRepository"
+
+        /** Shared, because background sync builds its own repository. */
+        private val syncMutex = Mutex()
+
+        /** Answers that trying again won't change. */
+        private val REJECTED_CODES = setOf(400, 403, 405, 413, 415)
 
         // Keep in sync with `clearAllExceptLocal()` in `ContactDao.kt`
         const val LOCAL_ADDRESS_BOOK_PREFIX = "local://"

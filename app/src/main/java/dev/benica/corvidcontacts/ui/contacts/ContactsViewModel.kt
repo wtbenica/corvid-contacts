@@ -69,9 +69,10 @@ class ContactsViewModel(
                 _events.subscriptionCount.first { it > 0 }
                 repository.clearRefusedDeletes()
                 refused.forEach {
-                    _events.emit(
-                        ContactsEvent.Message(ContactsEvent.ContactsMessage.DeleteRefused(it.name))
-                    )
+                    val message =
+                        if (it.etag == null) ContactsEvent.ContactsMessage.ChangeRejected(it.name)
+                        else ContactsEvent.ContactsMessage.DeleteRefused(it.name)
+                    _events.emit(ContactsEvent.Message(message))
                 }
             }
         }

@@ -526,6 +526,7 @@
     <string name="snackbar_contact_saved_offline">Opgeslagen. Wordt gesynchroniseerd zodra je weer online bent.</string>
     <string name="snackbar_contacts_deleted_offline">Verwijderd. Wordt gesynchroniseerd zodra u weer online bent.</string>
     <string name="snackbar_delete_refused">‘%1$s’ is op de server gewijzigd en is daarom niet verwijderd.</string>
+    <string name="snackbar_change_rejected">De server heeft uw wijziging van ‘%1$s’ niet geaccepteerd en daarom is die daar niet opgeslagen.</string>
     <string name="snackbar_contact_save_conflict">Opgeslagen, maar dit contact is ook ergens anders gewijzigd. Bekijk het bij de synchronisatieconflicten.</string>
 
     <string name="sync_conflict_dialog_title">Synchronisatieconflict</string>

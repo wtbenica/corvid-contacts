@@ -63,6 +63,9 @@ sealed class ContactsEvent {
         /** [name] wasn't deleted because it had changed on the server. */
         data class DeleteRefused(val name: String) : ContactsMessage()
 
+        /** The server wouldn't accept a change to [name] made while it was unreachable. */
+        data class ChangeRejected(val name: String) : ContactsMessage()
+
         /** [count] contacts were moved to a different address book. */
         data class ContactsMoved(val count: Int) : ContactsMessage()
 

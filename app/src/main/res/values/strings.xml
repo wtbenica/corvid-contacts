@@ -136,6 +136,7 @@
     <string name="snackbar_contact_saved_offline">Saved. Will sync once you\'re back online.</string>
     <string name="snackbar_contacts_deleted_offline">Deleted. Will sync once you\'re back online.</string>
     <string name="snackbar_delete_refused">“%1$s” was changed on the server, so it wasn’t deleted.</string>
+    <string name="snackbar_change_rejected">The server didn’t accept your change to “%1$s”, so it wasn’t saved there.</string>
     <string name="snackbar_contact_save_conflict">Saved, but someone else changed this contact too. Review it in the sync conflicts list.</string>
     <string name="snackbar_contact_moved">Contact moved</string>
     <string name="snackbar_contact_merged">Contact merged</string>

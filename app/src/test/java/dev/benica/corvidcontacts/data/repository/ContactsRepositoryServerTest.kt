@@ -623,4 +623,33 @@ class ContactsRepositoryServerTest : RepositoryTestBase() {
         assertEquals(localHref, contactInRoom("c1")?.addressBookHref)
         assertEquals(2, requestsOf("DELETE").size)
     }
+
+    @Test
+    fun `a queued delete the server rejects is dropped and reported`() {
+        seedSynced()
+        deleteStatus = 503
+        runBlocking { repository.deleteContact(contactInRoom("c1")!!) }
+        deleteStatus = 403
+
+        runBlocking { repository.syncContacts() }
+        runBlocking { repository.syncContacts() }
+
+        val notice = runBlocking { repository.refusedDeletes.first() }.single()
+        assertNull(notice.etag)
+        assertEquals(2, requestsOf("DELETE").size)
+    }
+
+    @Test
+    fun `a queued edit the server rejects is not sent again`() {
+        seedSynced()
+        putStatus = 503
+        runBlocking { repository.saveContact(contactInRoom("c1")!!.copy(displayName = "My Edit")) }
+        putStatus = 403
+
+        runBlocking { repository.syncContacts() }
+        runBlocking { repository.syncContacts() }
+
+        assertEquals(listOf("My Edit"), runBlocking { repository.refusedDeletes.first() }.map { it.name })
+        assertEquals(2, requestsOf("PUT").size)
+    }
 }
