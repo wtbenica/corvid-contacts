@@ -757,11 +757,22 @@ class ContactsViewModel(
         }
     }
 
+    private val _confirmSignOut = MutableStateFlow(false)
+
+    /** Set when signing out needs a yes first, because it would lose unsent changes. */
+    val confirmSignOut: StateFlow<Boolean> = _confirmSignOut
+
     /** Logs the user out, clearing credentials and that account's local data. */
-    fun logout() {
+    fun logout(confirmed: Boolean = false) {
         viewModelScope.launch {
-            repository.logout()
+            val ask = !confirmed && repository.hasUnsentChanges.first()
+            _confirmSignOut.value = ask
+            if (!ask) repository.logout()
         }
+    }
+
+    fun cancelSignOut() {
+        _confirmSignOut.value = false
     }
 
     /** Whether the app is in local-only mode (no CardDAV server configured). */

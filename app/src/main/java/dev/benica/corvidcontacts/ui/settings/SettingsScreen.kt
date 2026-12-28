@@ -101,6 +101,7 @@ fun SettingsScreen(
         onAutoLoadRemotePhotosToggled = { autoLoad -> viewModel.setAutoLoadRemotePhotos(autoLoad) },
         onBirthdayNotificationsToggled = { enabled -> viewModel.setBirthdayNotificationsEnabled(enabled) },
         onThemeModeSelected = { theme -> viewModel.setThemeMode(theme) },
+        hasUnsentChanges = viewModel.hasUnsentChanges.collectAsState().value,
         onLogout = { viewModel.logout() },
         onExport = { viewModel.getExportData() },
         onCheckImportHasRemotePhotos = { text -> viewModel.importFileHasRemotePhotos(text) },
@@ -133,6 +134,7 @@ private fun SettingsScreen(
     onAutoLoadRemotePhotosToggled: (Boolean) -> Unit,
     onBirthdayNotificationsToggled: (Boolean) -> Unit,
     onThemeModeSelected: (ThemeMode) -> Unit,
+    hasUnsentChanges: Boolean = false,
     onLogout: () -> Unit,
     onExport: suspend () -> String,
     onCheckImportHasRemotePhotos: (String) -> Boolean,
@@ -339,7 +341,10 @@ private fun SettingsScreen(
                             onDismissRequest = { showLogoutDialog = false },
                             title = R.string.logout_confirm_title,
                             content = {
-                                Text(stringResource(R.string.logout_confirm_message))
+                                val unsent = if (hasUnsentChanges) {
+                                    "\n\n" + stringResource(R.string.logout_unsent_changes)
+                                } else ""
+                                Text(stringResource(R.string.logout_confirm_message) + unsent)
                             },
                             confirmButton = R.string.list_menu_logout,
                             onConfirm = {

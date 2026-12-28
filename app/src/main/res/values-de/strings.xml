@@ -73,6 +73,7 @@
     <string name="list_menu_logout">Abmelden</string>
     <string name="logout_confirm_title">Abmelden?</string>
     <string name="logout_confirm_message">Dadurch werden dein Konto und alle lokalen Kopien deiner Kontakte von diesem Gerät entfernt. Deine Daten auf dem Server bleiben unberührt.</string>
+    <string name="logout_unsent_changes">Einige Änderungen sind noch nicht beim Server angekommen und gehen verloren.</string>
 
     <string name="list_action_clear_selection">Auswahl aufheben</string>
     <string name="list_action_select_all">Alle auswählen</string>

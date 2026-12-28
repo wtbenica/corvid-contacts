@@ -3,6 +3,7 @@
 package dev.benica.corvidcontacts.ui.navigation
 
 import dev.benica.corvidcontacts.ui.contacts.contact_list.components.dialogs.SyncConflictHost
+import dev.benica.corvidcontacts.ui.contacts.contact_list.components.dialogs.UnsentSignOutHost
 import dev.benica.corvidcontacts.ui.contacts.common_ui.ContactsSnackbarHost
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
@@ -127,6 +128,8 @@ fun AppNavigation(
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
+
+    UnsentSignOutHost(contactsViewModel)
 
     SyncConflictHost(
         viewModel = contactsViewModel,

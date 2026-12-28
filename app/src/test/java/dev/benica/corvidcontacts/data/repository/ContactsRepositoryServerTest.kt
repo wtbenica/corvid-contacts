@@ -32,6 +32,7 @@ class ContactsRepositoryServerTest : RepositoryTestBase() {
     private val putStatuses = ArrayDeque<Int>()
     private var putEtag: String? = null
     private var deleteStatus = 204
+    private var reportStatus = 207
     private var proppatchStatus = 207
     private var mkcolStatuses = ArrayDeque(listOf(201))
     private var serverBooks = mutableListOf(AddressBookFixture(bookHref, "Contacts"))
@@ -54,7 +55,7 @@ class ContactsRepositoryServerTest : RepositoryTestBase() {
                     "GET" -> MockResponse().setResponseCode(getStatus).setBody(getBody)
                     "DELETE" -> MockResponse().setResponseCode(deleteStatus)
                     "PROPPATCH" -> MockResponse().setResponseCode(proppatchStatus)
-                    "REPORT" -> MockResponse().setResponseCode(207).setBody(reportXml)
+                    "REPORT" -> MockResponse().setResponseCode(reportStatus).setBody(reportXml)
                     "MKCOL" -> {
                         val status = mkcolStatuses.removeFirstOrNull() ?: 201
                         if (status == 201) {
@@ -651,5 +652,59 @@ class ContactsRepositoryServerTest : RepositoryTestBase() {
 
         assertEquals(listOf("My Edit"), runBlocking { repository.refusedDeletes.first() }.map { it.name })
         assertEquals(2, requestsOf("PUT").size)
+    }
+
+    @Test
+    fun `an unsent edit counts as unsent until it is pushed`() {
+        seedSynced()
+        putStatus = 503
+        runBlocking { repository.saveContact(contactInRoom("c1")!!.copy(displayName = "My Edit")) }
+        assertTrue(runBlocking { repository.hasUnsentChanges.first() })
+
+        putStatus = 204
+        runBlocking { repository.syncContacts() }
+
+        assertFalse(runBlocking { repository.hasUnsentChanges.first() })
+    }
+
+    @Test
+    fun `a repair upload's new etag is kept`() {
+        seedBooks(book(bookHref))
+        reportXml = contactsReportResponse(
+            "${bookHref}c1.vcf",
+            "\"etag-1\"",
+            "BEGIN:VCARD\nVERSION:4.0\nUID:c1\nFN:Ada Lovelace\nTEL:3125551933\nEND:VCARD"
+        )
+        putEtag = "\"etag-2\""
+
+        runBlocking { repository.syncContacts() }
+
+        assertEquals(1, requestsOf("PUT").size)
+        assertEquals("\"etag-2\"", contactInRoom("c1")?.etag)
+    }
+
+    @Test
+    fun `an unsent edit in a book removed from the server is kept on the device`() {
+        seedSynced()
+        putStatus = 503
+        runBlocking { repository.saveContact(contactInRoom("c1")!!.copy(displayName = "My Edit")) }
+        serverBooks.clear()
+
+        runBlocking { repository.syncContacts() }
+
+        val kept = contactInRoom("c1")!!
+        assertEquals(localHref, kept.addressBookHref)
+        assertEquals("My Edit", kept.displayName)
+        assertEquals(1, requestsOf("PUT").size)
+    }
+
+    @Test
+    fun `contacts in a book that fails to load are kept`() {
+        seedSynced()
+        reportStatus = 500
+
+        runBlocking { repository.syncContacts() }
+
+        assertNotNull(contactInRoom("c1"))
     }
 }

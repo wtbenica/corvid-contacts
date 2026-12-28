@@ -37,6 +37,12 @@ interface ContactConflictDao {
     @Query("DELETE FROM contact_bases")
     suspend fun clearBases()
 
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM contacts WHERE pendingSync = 1) " +
+                "OR EXISTS(SELECT 1 FROM pending_deletes WHERE refused = 0)"
+    )
+    fun observeHasUnsentChanges(): Flow<Boolean>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPendingDelete(delete: PendingDeleteEntity)
 

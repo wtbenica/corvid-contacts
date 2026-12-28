@@ -155,6 +155,9 @@ class ContactsRepository(
     /** Contacts whose queued delete was dropped because the server's copy had changed. */
     val refusedDeletes: Flow<List<PendingDeleteEntity>> = contactConflictDao.observeRefusedDeletes()
 
+    /** Whether any edit or delete made here has still to reach the server. */
+    val hasUnsentChanges: Flow<Boolean> = contactConflictDao.observeHasUnsentChanges()
+
     val archivedContacts: Flow<List<ContactWithAddressBook>> = contactDao.getArchivedContacts()
 
     /**
@@ -257,6 +260,11 @@ class ContactsRepository(
                 credentials,
                 authRepository
             )
+            // Before anything is sent, so edits in a book that's gone are moved out rather than pushed.
+            val addressBookEntities = syncAddressBookList(
+                service,
+                credentials
+            )
             val unsentEdits = pushPendingContacts(
                 service,
                 credentials
@@ -265,14 +273,11 @@ class ContactsRepository(
             pushPendingDeletes(service, credentials)
             // Contacts the pull below must leave as they are here.
             val unpushedIds = unsentEdits + contactConflictDao.getPendingDeletes().map { it.contactId }
-            val addressBookEntities = syncAddressBookList(
-                service,
-                credentials
-            )
 
             val allEntitiesMap = mutableMapOf<String, ContactEntity>()
             var photoRepairCount = 0
             var phoneRepairCount = 0
+            val unloadedBooks = mutableSetOf<String?>()
 
             for ((href, displayName, isVisible) in addressBookEntities) {
                 try {
@@ -287,7 +292,7 @@ class ContactsRepository(
                     if (reportResponse.isSuccessful) {
                         val rawXml = reportResponse
                             .body()
-                            ?.string() ?: continue
+                            ?.string() ?: throw IOException("Empty response")
                         DavParser
                             .parseContacts(rawXml)
                             .forEach { davContact ->
@@ -340,7 +345,7 @@ class ContactsRepository(
                                                     uploadContact(
                                                         finalEntity,
                                                         credentials
-                                                    )
+                                                    )?.let { finalEntity = finalEntity.copy(etag = it) }
                                                 }
                                             }
 
@@ -360,8 +365,11 @@ class ContactsRepository(
                                     )
                                 }
                             }
+                    } else {
+                        unloadedBooks += normalizeHref(href)
                     }
                 } catch (e: Exception) {
+                    unloadedBooks += normalizeHref(href)
                     Log.e(
                         TAG,
                         "Error syncing address book $displayName: ${e.message}"
@@ -369,7 +377,7 @@ class ContactsRepository(
                 }
             }
 
-            updateLocalDatabase(allEntitiesMap.values.toList(), unpushedIds)
+            updateLocalDatabase(allEntitiesMap.values.toList(), unpushedIds, unloadedBooks)
             SingleContactWidget.updateAll(context)
 
             Result.success(
@@ -388,10 +396,11 @@ class ContactsRepository(
         }
     }
 
+    /** @return the uploaded copy's ETag, if the server gave one. */
     private suspend fun uploadContact(
         contact: ContactEntity,
         credentials: NextcloudCredentials,
-    ) {
+    ): String? {
         try {
             val service = NextcloudApiProvider.createService(
                 credentials,
@@ -412,7 +421,9 @@ class ContactsRepository(
                 fullPath,
                 vcardString.toRequestBody("text/vcard".toMediaType())
             )
-            if (!response.isSuccessful) {
+            if (response.isSuccessful) {
+                return response.headers()["ETag"]
+            } else {
                 Log.e(
                     TAG,
                     "Failed to upload repaired contact ${contact.id}: ${response.code()}"
@@ -424,6 +435,7 @@ class ContactsRepository(
                 "Failed to upload repaired contact ${contact.id}: ${e.message}"
             )
         }
+        return null
     }
 
     @SuppressLint("UseKtx")
@@ -470,6 +482,7 @@ class ContactsRepository(
             .toSet()
         val booksToDelete = existingBooks.filter { !serverHrefs.contains(it.href) && !it.isLocal }
         if (booksToDelete.isNotEmpty()) {
+            keepUnsentContacts(booksToDelete)
             booksToDelete.forEach { book -> contactDao.deleteContactsByAddressBook(book.href) }
             addressBookDao.deleteAddressBooks(booksToDelete)
         }
@@ -634,6 +647,7 @@ class ContactsRepository(
     private suspend fun updateLocalDatabase(
         allEntities: List<ContactEntity>,
         preserveIds: Set<String> = emptySet(),
+        unloadedBooks: Set<String?> = emptySet(),
     ) {
         val serverIds = allEntities
             .map { it.id }
@@ -641,6 +655,7 @@ class ContactsRepository(
         val localContacts = contactDao.getAllContactsSync()
         val toDelete = localContacts.filter {
             !serverIds.contains(it.contact.id) &&
+                    normalizeHref(it.contact.addressBookHref) !in unloadedBooks &&
                     it.contact.addressBookHref?.let { href -> isLocalAddressBook(href) } != true
         }
 
@@ -1025,6 +1040,11 @@ class ContactsRepository(
             contactDao.insertContacts(listOf(contact.copy(pendingSync = false)))
             forgetSyncState(contact.id)
         }
+        reportRejected(contact, href)
+    }
+
+    /** Leaves the user a notice that the server never took a change to [contact]. */
+    private suspend fun reportRejected(contact: ContactEntity, href: String) =
         contactConflictDao.insertPendingDelete(
             PendingDeleteEntity(
                 contact.id,
@@ -1034,6 +1054,31 @@ class ContactsRepository(
                 refused = true,
             )
         )
+
+    /** Moves unsent edits out of books that are gone from the server, so they aren't deleted with them. */
+    private suspend fun keepUnsentContacts(goneBooks: List<AddressBookEntity>) {
+        val goneHrefs = goneBooks.map { normalizeHref(it.href) }.toSet()
+        val stranded = contactDao.getPendingSyncContacts()
+            .filter { normalizeHref(it.addressBookHref) in goneHrefs }
+        if (stranded.isEmpty()) return
+
+        if (getLocalAddressBooks().none { it.href == DEFAULT_LOCAL_ADDRESS_BOOK_HREF }) {
+            ensureLocalAddressBookExists()
+        }
+        for (contact in stranded) {
+            contactDao.insertContacts(
+                listOf(
+                    contact.copy(
+                        addressBookHref = DEFAULT_LOCAL_ADDRESS_BOOK_HREF,
+                        contactHref = null,
+                        etag = null,
+                        pendingSync = false,
+                    )
+                )
+            )
+            forgetSyncState(contact.id)
+            reportRejected(contact, href = "")
+        }
     }
 
     /** Keeps [contactId]'s local edit and overwrites the server's copy with it unconditionally. */

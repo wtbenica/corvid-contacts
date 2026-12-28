@@ -71,6 +71,7 @@
     <string name="list_menu_logout">로그아웃</string>
     <string name="logout_confirm_title">로그아웃할까요?</string>
     <string name="logout_confirm_message">계정과 이 기기에 저장된 모든 연락처 사본이 삭제됩니다. 서버에 있는 데이터는 그대로 유지됩니다.</string>
+    <string name="logout_unsent_changes">아직 서버에 전송되지 않은 변경 사항이 있으며, 로그아웃하면 사라집니다.</string>
 
     <string name="list_action_clear_selection">선택 해제</string>
     <string name="list_action_select_all">전체 선택</string>

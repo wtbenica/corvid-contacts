@@ -73,6 +73,7 @@
     <string name="list_menu_logout">Uitloggen</string>
     <string name="logout_confirm_title">Uitloggen?</string>
     <string name="logout_confirm_message">Hierdoor worden je account en alle lokale kopieën van je contacten van dit apparaat verwijderd. Je gegevens op de server blijven onaangetast.</string>
+    <string name="logout_unsent_changes">Sommige wijzigingen zijn nog niet op de server aangekomen en gaan verloren.</string>
 
     <string name="list_action_clear_selection">Selectie opheffen</string>
     <string name="list_action_select_all">Alles selecteren</string>

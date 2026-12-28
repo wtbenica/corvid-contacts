@@ -75,6 +75,7 @@
     <string name="list_menu_logout">Cerrar sesión</string>
     <string name="logout_confirm_title">¿Cerrar sesión?</string>
     <string name="logout_confirm_message">Esto eliminará su cuenta y todas las copias locales de sus contactos de este dispositivo. Sus datos en el servidor no se verán afectados.</string>
+    <string name="logout_unsent_changes">Algunos cambios aún no han llegado al servidor y se perderán.</string>
 
     <string name="list_action_clear_selection">Limpiar selección</string>
     <string name="list_action_select_all">Seleccionar todos</string>

@@ -172,6 +172,10 @@ class SettingsViewModel(
         iconName
     )
 
+    /** Whether signing out now would lose changes the server doesn't have yet. */
+    val hasUnsentChanges = repository.hasUnsentChanges
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
     /** Logs the user out, clearing credentials and that account's local data. */
     fun logout() {
         viewModelScope.launch {

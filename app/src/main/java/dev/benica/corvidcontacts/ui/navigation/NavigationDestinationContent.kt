@@ -276,14 +276,17 @@ internal fun MergeReviewContent(
     val survivorNonNull = survivor
     val conflict =
         if (key.isSyncConflict) conflicts.find { it.local.id == key.survivorContactId } else null
+    // Each sync fetches the server's copy afresh. Only a new ETag means it has changed.
+    val serverCopy = remember(conflict?.serverSnapshot == null, conflict?.serverSnapshot?.etag) {
+        conflict?.serverSnapshot
+    }
     val absorbedNonNull =
         if (key.isSyncConflict) {
-            conflict?.serverSnapshot?.let { ContactWithAddressBook(it, survivorNonNull?.addressBook) }
+            serverCopy?.let { ContactWithAddressBook(it, survivorNonNull?.addressBook) }
         } else absorbed
-    val comparison = remember(survivorNonNull?.contact, conflict?.serverSnapshot, conflict?.base) {
-        val server = conflict?.serverSnapshot
-        if (survivorNonNull != null && server != null) {
-            ContactComparison(survivorNonNull.contact, server, conflict.base)
+    val comparison = remember(survivorNonNull?.contact, serverCopy, conflict?.base) {
+        if (survivorNonNull != null && serverCopy != null) {
+            ContactComparison(survivorNonNull.contact, serverCopy, conflict?.base)
         } else null
     }
     // Saving removes what the screen is built from (the conflict, or the absorbed contact), so keep
