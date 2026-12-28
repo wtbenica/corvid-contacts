@@ -40,6 +40,7 @@ class ContactsRepositoryServerTest : RepositoryTestBase() {
     // Used by the offline-save/conflict tests below.
     private var getStatus = 200
     private var getBody = ""
+    private var getEtag: String? = null
     private var reportXml = emptyMultistatusResponse()
 
     @Before
@@ -53,6 +54,7 @@ class ContactsRepositoryServerTest : RepositoryTestBase() {
                     "PUT" -> MockResponse().setResponseCode(putStatuses.removeFirstOrNull() ?: putStatus)
                         .apply { putEtag?.let { setHeader("ETag", it) } }
                     "GET" -> MockResponse().setResponseCode(getStatus).setBody(getBody)
+                        .apply { getEtag?.let { setHeader("ETag", it) } }
                     "DELETE" -> MockResponse().setResponseCode(deleteStatus)
                     "PROPPATCH" -> MockResponse().setResponseCode(proppatchStatus)
                     "REPORT" -> MockResponse().setResponseCode(reportStatus).setBody(reportXml)
@@ -706,5 +708,16 @@ class ContactsRepositoryServerTest : RepositoryTestBase() {
         runBlocking { repository.syncContacts() }
 
         assertNotNull(contactInRoom("c1"))
+    }
+
+    @Test
+    fun `an etag left off a save's reply is fetched`() {
+        seedSynced()
+        putEtag = null
+        getEtag = "\"etag-2\""
+
+        runBlocking { repository.saveContact(contactInRoom("c1")!!.copy(displayName = "My Edit")) }
+
+        assertEquals("\"etag-2\"", contactInRoom("c1")?.etag)
     }
 }

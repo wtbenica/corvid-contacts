@@ -422,7 +422,7 @@ class ContactsRepository(
                 vcardString.toRequestBody("text/vcard".toMediaType())
             )
             if (response.isSuccessful) {
-                return response.headers()["ETag"]
+                return uploadedEtag(service, fullPath, response)
             } else {
                 Log.e(
                     TAG,
@@ -797,6 +797,20 @@ class ContactsRepository(
     }
 
     /**
+     * The uploaded copy's ETag. The server can leave it off its reply, and it's then fetched, so that
+     * the next change doesn't look like it clashes with someone else's.
+     */
+    private suspend fun uploadedEtag(
+        service: NextcloudService,
+        path: String,
+        response: retrofit2.Response<Unit>,
+    ): String? = response.headers()["ETag"] ?: try {
+        service.getContactByPath(path).headers()["ETag"]
+    } catch (e: IOException) {
+        null
+    }
+
+    /**
      * Deals with the server having changed since [local]'s edit was based on it. If the two sets of
      * changes don't clash, they're combined and sent; otherwise the conflict is left for the user.
      */
@@ -820,7 +834,7 @@ class ContactsRepository(
                         listOf(
                             combined.copy(
                                 contactHref = normalizeHref(path),
-                                etag = response.headers()["ETag"] ?: snapshot.etag,
+                                etag = uploadedEtag(service, path, response) ?: snapshot.etag,
                                 pendingSync = false
                             )
                         )
@@ -924,7 +938,7 @@ class ContactsRepository(
 
             when {
                 response.isSuccessful -> {
-                    val newEtag = response.headers()["ETag"]
+                    val newEtag = uploadedEtag(service, fullPath, response)
                     contactDao.insertContacts(
                         listOf(
                             finalContact.copy(
@@ -993,7 +1007,7 @@ class ContactsRepository(
 
                 when {
                     response.isSuccessful -> {
-                        val newEtag = response.headers()["ETag"]
+                        val newEtag = uploadedEtag(service, fullPath, response)
                         contactDao.insertContacts(
                             listOf(
                                 contact.copy(
@@ -1101,7 +1115,7 @@ class ContactsRepository(
             )
 
             if (response.isSuccessful) {
-                val newEtag = response.headers()["ETag"]
+                val newEtag = uploadedEtag(service, fullPath, response)
                 contactDao.insertContacts(
                     listOf(
                         local.copy(
