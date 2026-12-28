@@ -253,6 +253,7 @@ class MergeReviewState(
             .map { it.value }
             .filter { !it.isBlank() },
         categories = categories.toList() + hiddenCategories,
+        isArchived = preview.isArchived,
     )
 }
 
