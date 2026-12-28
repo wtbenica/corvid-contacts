@@ -1,36 +1,36 @@
 <en-US>
-You can now edit and delete contacts when the server can't be reached. Changes sync once you're back online.
-Changes made here and on the server are combined. You choose where they clash.
+You can now edit and delete contacts offline and sync once you're back online.
+Merge or resolve differences when offline changes and server changes conflict.
 </en-US>
 <es-419>
-Ahora puedes editar y eliminar contactos cuando no hay conexión con el servidor. Los cambios se sincronizan al volver la conexión.
-Los cambios hechos aquí y en el servidor se combinan. Tú eliges cuando no coinciden.
+Ahora puedes editar y eliminar contactos sin conexión y sincronizarlos cuando vuelvas a estar en línea.
+Combina o resuelve las diferencias cuando los cambios sin conexión y los del servidor entren en conflicto.
 </es-419>
 <es-ES>
-Ahora puedes editar y eliminar contactos cuando no hay conexión con el servidor. Los cambios se sincronizan al volver la conexión.
-Los cambios hechos aquí y en el servidor se combinan. Tú eliges cuando no coinciden.
+Ahora puedes editar y eliminar contactos sin conexión y sincronizarlos cuando vuelvas a estar en línea.
+Combina o resuelve las diferencias cuando los cambios sin conexión y los del servidor entren en conflicto.
 </es-ES>
 <es-US>
-Ahora puedes editar y eliminar contactos cuando no hay conexión con el servidor. Los cambios se sincronizan al volver la conexión.
-Los cambios hechos aquí y en el servidor se combinan. Tú eliges cuando no coinciden.
+Ahora puedes editar y eliminar contactos sin conexión y sincronizarlos cuando vuelvas a estar en línea.
+Combina o resuelve las diferencias cuando los cambios sin conexión y los del servidor entren en conflicto.
 </es-US>
 <fr-FR>
-Vous pouvez maintenant modifier et supprimer des contacts quand le serveur est injoignable. Les changements sont synchronisés au retour de la connexion.
-Les modifications faites ici et sur le serveur sont combinées. Vous choisissez en cas de désaccord.
+Vous pouvez maintenant modifier et supprimer des contacts hors ligne, puis les synchroniser une fois de nouveau en ligne.
+Fusionnez ou résolvez les différences lorsque les modifications faites hors ligne et celles du serveur sont en conflit.
 </fr-FR>
 <fr-CA>
-Vous pouvez maintenant modifier et supprimer des contacts quand le serveur est injoignable. Les changements sont synchronisés au retour de la connexion.
-Les modifications faites ici et sur le serveur sont combinées. Vous choisissez en cas de désaccord.
+Vous pouvez maintenant modifier et supprimer des contacts hors ligne, puis les synchroniser une fois de nouveau en ligne.
+Fusionnez ou résolvez les différences lorsque les modifications faites hors ligne et celles du serveur sont en conflit.
 </fr-CA>
 <de-DE>
-Kontakte lassen sich jetzt auch bearbeiten und löschen, wenn der Server nicht erreichbar ist. Die Änderungen werden synchronisiert, sobald du wieder online bist.
-Änderungen hier und auf dem Server werden zusammengeführt. Bei Widersprüchen wählst du selbst.
+Du kannst Kontakte jetzt offline bearbeiten und löschen und synchronisieren, sobald du wieder online bist.
+Führe Unterschiede zusammen oder löse sie, wenn sich Offline-Änderungen und Änderungen auf dem Server widersprechen.
 </de-DE>
 <nl-NL>
-Je kunt nu contacten bewerken en verwijderen als de server niet bereikbaar is. Wijzigingen worden gesynchroniseerd zodra je weer online bent.
-Wijzigingen hier en op de server worden samengevoegd. Bij tegenstrijdigheden kies je zelf.
+Je kunt nu contacten offline bewerken en verwijderen en synchroniseren zodra je weer online bent.
+Voeg verschillen samen of los ze op wanneer offline wijzigingen en wijzigingen op de server conflicteren.
 </nl-NL>
 <ko-KR>
-이제 서버에 연결할 수 없을 때도 연락처를 편집하고 삭제할 수 있습니다. 변경 사항은 다시 온라인 상태가 되면 동기화됩니다.
-이 기기와 서버의 변경 사항이 합쳐집니다. 서로 다른 경우에는 직접 선택합니다.
+이제 오프라인에서도 연락처를 편집하고 삭제할 수 있으며, 다시 온라인 상태가 되면 동기화됩니다.
+오프라인 변경 사항과 서버 변경 사항이 충돌하면 병합하거나 차이를 해결하세요.
 </ko-KR>
