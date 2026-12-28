@@ -2,24 +2,21 @@
 
 # Changelog
 
-All notable changes to Corvid Contacts are listed here, newest first. The short "What's new" text on
-Google Play is a summary of the user-visible items below.
-
 ## 1.0.7
 
 ### Added
 
-- Edit and delete contacts while the server can't be reached; changes sync later.
-- Combine changes made on this device and on the server, asking where they clash.
+- Edit and delete contacts offline and sync changes later.
+- Merge or resolve differences when offline changes and server changes conflict.
 
 ### Fixed
 
-- Fix save messages not appearing on phones.
-- Fix contacts disappearing when an address book fails to load during sync.
-- Fix "No contact selected" flashing after deleting a contact.
-- Fix contacts moved off the server while offline coming back.
-- Keep "my card" set when it is merged into another contact.
-- Show messages at the bottom of the screen.
+- Certain save messages weren't appearing.
+- Contacts could disappear when an address book failed to load during sync.
+- "No contact selected" would show briefly after deleting a contact.
+- Contacts moved off the server while offline could reappear.
+- "My card" could be cleared when it was merged into another contact.
+- Some messages were showing above the action button instead of at the bottom of the screen.
 
 ## 1.0.6
 
